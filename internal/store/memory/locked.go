@@ -65,8 +65,8 @@ func (x connections) Refuse(ctx context.Context, id string, version int64, reaso
 	return state, err
 }
 
-func (x connections) DeletePending(ctx context.Context, id string) error {
-	return x.s.one(ctx, func(v *view) error { return v.Connections().DeletePending(ctx, id) })
+func (x connections) Settle(ctx context.Context, id string) error {
+	return x.s.one(ctx, func(v *view) error { return v.Connections().Settle(ctx, id) })
 }
 
 func (x connections) Describe(ctx context.Context, id string, a store.Account) error {

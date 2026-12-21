@@ -424,15 +424,34 @@ func (x connections) Delete(ctx context.Context, id string) error {
 	return affected(tag.RowsAffected(), err)
 }
 
-func (x connections) DeletePending(ctx context.Context, id string) error {
-	// One statement holds both conditions. A confirm that commits between
-	// a caller's reads and this delete has moved the row out of pending
-	// and given it a credential, so the delete matches nothing.
-	tag, err := x.v.q.Exec(ctx, `
-DELETE FROM connections
- WHERE id = $1 AND state = $2 AND NOT EXISTS (SELECT 1 FROM credentials WHERE connection = $1)`,
-		id, string(store.StatePending))
-	return x.matched(ctx, id, tag.RowsAffected(), err)
+func (x connections) Settle(ctx context.Context, id string) error {
+	return x.v.atomic(ctx, func(q querier) error {
+		// The connection's row is locked first. A flow or a first credential
+		// is put under a share of that lock, by its foreign key: one put
+		// before is committed and seen by the next statement, and one put
+		// after waits, and finds the connection gone or no longer pending.
+		var state store.State
+		var reason string
+		if err := q.QueryRow(ctx, `SELECT state, reason FROM connections WHERE id = $1 FOR UPDATE`, id).Scan(&state, &reason); err != nil {
+			return one(err)
+		}
+		var live, held bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM flows WHERE connection = $1),
+       EXISTS (SELECT 1 FROM credentials WHERE connection = $1)`, id).Scan(&live, &held); err != nil {
+			return err
+		}
+		if live || state != store.StatePending {
+			return store.ErrStateMoved
+		}
+		if !held {
+			_, err := q.Exec(ctx, `DELETE FROM connections WHERE id = $1`, id)
+			return err
+		}
+		_, err := q.Exec(ctx, `
+UPDATE connections SET state = $2, updated_at = coalesce($3::timestamptz, now()) WHERE id = $1`,
+			id, string(store.AfterSignIn(reason)), x.v.at())
+		return err
+	})
 }
 
 func (x connections) CountByState(ctx context.Context) (map[store.State]int64, error) {

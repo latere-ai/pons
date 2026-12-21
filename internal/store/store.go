@@ -225,10 +225,13 @@ type Connections interface {
 	// Delete removes the connection with its credential and its flow, in
 	// one transaction: ErrNotFound.
 	Delete(ctx context.Context, id string) error
-	// DeletePending removes a connection that never connected, in one
-	// statement that matches only while it is pending and holds no
-	// credential: ErrStateMoved when it is no longer, ErrNotFound.
-	DeletePending(ctx context.Context, id string) error
+	// Settle ends a pending connection whose sign-in is over. One that never
+	// held a credential is removed, and one being reconnected returns to
+	// the state it left, by AfterSignIn. The connection is held from the
+	// check to the write, so one that is no longer pending, or whose
+	// sign-in was started again and has a flow, is left as it is:
+	// ErrStateMoved. ErrNotFound.
+	Settle(ctx context.Context, id string) error
 	// CountByState counts every owner's connections per state.
 	CountByState(ctx context.Context) (map[State]int64, error)
 	// InUse reports whether a connection names the connector reference.

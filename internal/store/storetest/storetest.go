@@ -518,8 +518,8 @@ func testCap(t *testing.T, e env) {
 // and Race drive Connections.Move through every pair of states and every
 // pair of racing steps, a create starts only in a state the table starts
 // in, a connection no longer in the state a move is from is not moved, the
-// reason follows its rule, and a refusal and the delete of a pending
-// connection that never connected hold to the state they need.
+// reason follows its rule, and a refusal and the end of a sign-in that no
+// confirm followed hold to the state they need.
 func StateMachine(t *testing.T, st store.Store) {
 	ctx := context.Background()
 	cs := st.Connections()
@@ -624,7 +624,7 @@ func StateMachine(t *testing.T, st store.Store) {
 		}
 	}
 	failIf(t, won != 1, "%d movers from one state won", won)
-	deletePending(t, st)
+	settle(t, st)
 }
 
 // credentialed writes a credential of a connection and answers its version.
@@ -670,11 +670,11 @@ func refusalRace(t *testing.T, st store.Store) {
 	}
 }
 
-// deletePending holds DeletePending to the connections that never connected:
-// a pending one with no credential goes with its flow, and a connected one,
-// a pending one that holds a credential and a connection that a confirm
-// connects at the moment the sweep reaches it stay.
-func deletePending(t *testing.T, st store.Store) {
+// settle holds Settle to pending connections whose sign-in is over: one with
+// no credential goes, one with a credential returns to the state its reason
+// tells, and a connected one, one whose flow is live and one that a confirm or
+// a new sign-in reaches at the same moment stay as those leave them.
+func settle(t *testing.T, st store.Store) {
 	ctx := context.Background()
 	cs := st.Connections()
 	s := Sealer(t, 1)
@@ -684,23 +684,37 @@ func deletePending(t *testing.T, st store.Store) {
 		Create(t, st, c)
 		return c
 	}
-	never := fresh(store.StatePending)
-	ok(t, st.Flows().Put(ctx, Flow(t, s, never, time.Now().Add(time.Hour))))
-	ok(t, cs.DeletePending(ctx, never.ID))
-	_, err := cs.Get(ctx, never.ID)
-	is(t, err, store.ErrNotFound)
-	_, err = st.Flows().Get(ctx, never.ID)
-	is(t, err, store.ErrNotFound)
-	is(t, cs.DeletePending(ctx, never.ID), store.ErrNotFound)
+	flow := func(c store.Connection) store.Flow { return Flow(t, s, c, time.Now().Add(time.Hour)) }
 
-	connected := fresh(store.StateConnected)
-	is(t, cs.DeletePending(ctx, connected.ID), store.ErrStateMoved)
-	reconnecting := fresh(store.StatePending)
-	_, err = st.Credentials().Put(ctx, reconnecting.ID, Credential(t, s, reconnecting, store.Secrets{AccessToken: "token-" + reconnecting.ID}))
+	never := fresh(store.StatePending)
+	ok(t, st.Flows().Put(ctx, flow(never)))
+	is(t, cs.Settle(ctx, never.ID), store.ErrStateMoved)
+	f, err := st.Flows().Get(ctx, never.ID)
 	ok(t, err)
-	is(t, cs.DeletePending(ctx, reconnecting.ID), store.ErrStateMoved)
-	for _, c := range []store.Connection{connected, reconnecting} {
-		_, err := cs.Get(ctx, c.ID)
+	ok(t, st.Flows().Delete(ctx, f.ID))
+	ok(t, cs.Settle(ctx, never.ID))
+	_, err = cs.Get(ctx, never.ID)
+	is(t, err, store.ErrNotFound)
+	is(t, cs.Settle(ctx, never.ID), store.ErrNotFound)
+
+	is(t, cs.Settle(ctx, fresh(store.StateConnected).ID), store.ErrStateMoved)
+	for reason, want := range map[string]store.State{"": store.StateConnected, store.ReasonRevoked: store.StateNeedsReconnect} {
+		c := fresh(store.StatePending)
+		version := credentialed(t, st, c)
+		if reason != "" {
+			_, err := cs.Refuse(ctx, c.ID, version, reason)
+			ok(t, err)
+		}
+		ok(t, st.Flows().Put(ctx, flow(c)))
+		is(t, cs.Settle(ctx, c.ID), store.ErrStateMoved)
+		f, err := st.Flows().Get(ctx, c.ID)
+		ok(t, err)
+		ok(t, st.Flows().Delete(ctx, f.ID))
+		ok(t, cs.Settle(ctx, c.ID))
+		got, err := cs.Get(ctx, c.ID)
+		ok(t, err)
+		failIf(t, got.State != want || got.Reason != reason, "a reconnect that ran out left %s %q, want %s %q", got.State, got.Reason, want, reason)
+		_, _, err = st.Credentials().Get(ctx, c.ID)
 		ok(t, err)
 	}
 
@@ -720,7 +734,7 @@ func deletePending(t *testing.T, st store.Store) {
 					return tx.Connections().Move(ctx, c.ID, store.StatePending, store.StateConnected, "")
 				})
 			}
-			return cs.DeletePending(ctx, c.ID)
+			return cs.Settle(ctx, c.ID)
 		})
 		got, gerr := cs.Get(ctx, c.ID)
 		_, _, cerr := st.Credentials().Get(ctx, c.ID)
@@ -731,6 +745,30 @@ func deletePending(t *testing.T, st store.Store) {
 			failIf(t, !errors.Is(gerr, store.ErrNotFound) || !errors.Is(cerr, store.ErrNotFound), "the sweep won, and the connection is %v %v, credential %v", got.State, gerr, cerr)
 		default:
 			t.Fatalf("a confirm and a sweep: %v and %v, connection %v %v", errs[0], errs[1], got.State, gerr)
+		}
+	}
+
+	// A sign-in started again and the sweep reach one at once. Either the
+	// flow is put, and the connection stays pending with it, or the sweep
+	// deletes first, and no flow is put.
+	for range 20 {
+		c := fresh(store.StatePending)
+		again := flow(c)
+		errs := race(2, func(i int) error {
+			if i == 0 {
+				return st.Flows().Put(ctx, again)
+			}
+			return cs.Settle(ctx, c.ID)
+		})
+		got, gerr := cs.Get(ctx, c.ID)
+		_, ferr := st.Flows().Get(ctx, c.ID)
+		switch {
+		case errs[0] == nil && errors.Is(errs[1], store.ErrStateMoved):
+			failIf(t, gerr != nil || got.State != store.StatePending || ferr != nil, "the sign-in won, and the connection is %v %v, flow %v", got.State, gerr, ferr)
+		case errs[1] == nil && errors.Is(errs[0], store.ErrNotFound):
+			failIf(t, !errors.Is(gerr, store.ErrNotFound) || !errors.Is(ferr, store.ErrNotFound), "the sweep won, and the connection is %v %v, flow %v", got.State, gerr, ferr)
+		default:
+			t.Fatalf("a new sign-in and a sweep: %v and %v, connection %v %v", errs[0], errs[1], got.State, gerr)
 		}
 	}
 }

@@ -277,6 +277,11 @@ func TestNextReason(t *testing.T) {
 			t.Errorf("a refusal leaves a connection %s that was %s", to, from)
 		}
 	}
+	for reason, want := range map[string]store.State{"": store.StateConnected, store.ReasonRevoked: store.StateNeedsReconnect} {
+		if got := store.AfterSignIn(reason); got != want || store.CheckMove(store.StatePending, got) != nil {
+			t.Errorf("a sign-in that ended with the reason %q leaves %s", reason, got)
+		}
+	}
 	if (store.Page{}).Size() != store.DefaultLimit || (store.Page{Limit: 1000}).Size() != store.MaxLimit || (store.Page{Limit: 7}).Size() != 7 {
 		t.Fatal("a page's size")
 	}

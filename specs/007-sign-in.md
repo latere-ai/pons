@@ -514,8 +514,10 @@ credentials, revoking each as a disconnect does when it was the last
 holder of its grant. A connection being reconnected holds the grant of
 the credential it keeps until the confirm, so a reconnect that runs out
 does not end it. A `pending` connection that never had a credential is
-deleted with its flow. One being reconnected returns to `connected`, or
-to `needs_reconnect` when it has a `reason`.
+deleted. One being reconnected returns to `connected`, or to
+`needs_reconnect` when it has a `reason`. Either happens only while the
+connection has no flow, so a sign-in that the person starts again in the
+meantime is kept.
 
 Ending a flow, at the callback or the confirm, sets its time to now: a
 mismatched `iss`, an answer with `error`, a failed exchange and a wrong

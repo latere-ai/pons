@@ -473,6 +473,58 @@ func TestSweep(t *testing.T) {
 	}
 }
 
+// A person who starts a sign-in again while the sweep settles the one that ran
+// out keeps it: a new connection is not deleted, a reconnecting one stays
+// pending, and each is confirmed.
+func TestTheSweepKeepsASignInStartedAgain(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	fresh, _, _ := r.pending("alice", "issued", nil)
+	old := r.signIn("bob", "issued")
+	begin := func(c store.Connection) string {
+		t.Helper()
+		plan, err := r.s.Reconnect(ctx, c, r.conns["issued"], nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		address, f, err := r.s.Begin(c, plan, "https://app.example.com/back")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.st.Flows().Put(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		return address
+	}
+	begin(old)
+	if err := r.st.Connections().Move(ctx, old.ID, store.StateConnected, store.StatePending, ""); err != nil {
+		t.Fatal(err)
+	}
+	r.clock.add(FlowTime + time.Second)
+	flows, err := r.st.Flows().TakeExpired(ctx, r.clock.now(), 0)
+	if err != nil || len(flows) != 2 {
+		t.Fatalf("%d flows ran out: %v", len(flows), err)
+	}
+	again := map[string]string{fresh.ID: begin(fresh), old.ID: begin(old)}
+	for _, f := range flows {
+		if err := r.s.settle(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []store.Connection{fresh, old} {
+		if got := r.state(c); got.State != store.StatePending {
+			t.Fatalf("a connection whose sign-in was started again is %s", got.State)
+		}
+		code := r.callback(browser(t, again[c.ID])).Get("code")
+		if err := r.s.Confirm(ctx, r.state(c), code); err != nil {
+			t.Fatalf("the sign-in started again: %v", err)
+		}
+		if got := r.state(c); got.State != store.StateConnected {
+			t.Fatalf("a connection confirmed after a sweep is %s", got.State)
+		}
+	}
+}
+
 // A delete revokes at the endpoint recorded with the credential, best
 // effort, and a credential nothing can open is removed without revoking.
 func TestDisconnectRevokes(t *testing.T) {

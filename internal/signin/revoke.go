@@ -169,25 +169,9 @@ func (s *Signin) settle(ctx context.Context, f store.Flow) error {
 		}
 	}
 	s.log().InfoContext(ctx, "a sign-in ended", "flow", f.ID, "connection", row.ID, "outcome", backExpired)
-	if row.State != store.StatePending {
-		return nil
-	}
-	// A pending connection that never held a credential goes, in one
-	// statement that holds both conditions: a confirm that connects it
-	// between the read above and the delete leaves it as it is.
-	switch err := s.Store.Connections().DeletePending(ctx, row.ID); {
-	case err == nil, errors.Is(err, store.ErrNotFound):
-		return nil
-	case !errors.Is(err, store.ErrStateMoved):
-		return err
-	}
-	to := store.StateConnected
-	if row.Reason != "" {
-		to = store.StateNeedsReconnect
-	}
-	err = s.Store.Connections().Move(ctx, row.ID, store.StatePending, to, "")
-	if errors.Is(err, statemachine.ErrIllegalTransition) {
-		// A confirm or a reconnect got there first.
+	err = s.Store.Connections().Settle(ctx, row.ID)
+	if errors.Is(err, statemachine.ErrIllegalTransition) || errors.Is(err, store.ErrNotFound) {
+		// A confirm, a reconnect or a delete got there first.
 		return nil
 	}
 	return err

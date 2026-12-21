@@ -18,6 +18,10 @@ here is refused before it is pushed.
   connection now stays connected, and that call answers `502
   connector_unavailable` with the reason `credential_replaced` and can be
   sent again.
+- **A sign-in that a person starts again after it ran out is kept.** The
+  sweep of the one that ran out could delete the connection, or mark it
+  connected with its old credential, while the new sign-in was open, and the
+  person's confirm then failed.
 
 ## v0.8.1 - 2026-12-11
 

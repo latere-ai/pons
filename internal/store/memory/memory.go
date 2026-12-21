@@ -482,18 +482,23 @@ func (x viewConnections) Delete(_ context.Context, id string) error {
 	return nil
 }
 
-func (x viewConnections) DeletePending(_ context.Context, id string) error {
+func (x viewConnections) Settle(_ context.Context, id string) error {
 	v := x.v
 	c, ok := v.d.connections[id]
 	if !ok {
 		return store.ErrNotFound
 	}
-	if _, held := v.d.credentials[id]; held || c.State != store.StatePending {
+	if _, live := v.d.flows[id]; live || c.State != store.StatePending {
 		return store.ErrStateMoved
 	}
-	del(v, v.d.flows, id)
-	del(v, v.d.connections, id)
-	return nil
+	if _, held := v.d.credentials[id]; !held {
+		del(v, v.d.connections, id)
+		return nil
+	}
+	return x.change(id, func(c *store.Connection) error {
+		c.State = store.AfterSignIn(c.Reason)
+		return nil
+	})
 }
 
 func (x viewConnections) CountByState(context.Context) (map[store.State]int64, error) {

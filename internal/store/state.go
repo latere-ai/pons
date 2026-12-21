@@ -35,3 +35,13 @@ func AfterRefusal(from State) State {
 	}
 	return from
 }
+
+// AfterSignIn is the state a reconnecting connection returns to when its
+// sign-in ends with no confirm, the rule both adapters apply: the one it left,
+// which its reason tells.
+func AfterSignIn(reason string) State {
+	if reason != "" {
+		return StateNeedsReconnect
+	}
+	return StateConnected
+}

@@ -20,13 +20,14 @@ import (
 //
 // The end of a record is not a state of either table. Deleting a connection
 // or a flow removes the row, from every state, and is Connections.Delete,
-// Connections.DeletePending, Flows.Delete and Flows.TakeExpired.
+// Connections.Settle, Flows.Delete and Flows.TakeExpired.
 
 // ConnectionTable is the lifecycle of a connection, held in
 // connections.state (specs/002-objects.md). The writers of its steps are
 // Connections.Move, which takes a connection along a step from the state the
 // caller names, Connections.Refuse, which takes a connected one to
-// needs_reconnect, and Connections.Create, which starts one in pending or
+// needs_reconnect, Connections.Settle, which takes a pending one back to the
+// state it left, and Connections.Create, which starts one in pending or
 // connected. A connection that needs its sign-in again, and one whose key is
 // replaced, return to connected or to pending through Move.
 //
