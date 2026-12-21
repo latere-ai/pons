@@ -48,6 +48,10 @@ here is refused before it is pushed.
 - **Calls refused at the same moment share one new token.** For a connector
   that takes a client, each of them asked the token endpoint for a token of
   its own, one after the other.
+- **An issuer that is down or slow no longer holds up every call.** When its
+  key set is due for a refresh, one token check waits for the issuer and the
+  others use the keys at hand. A token signed with a new key is accepted when
+  it arrives while the keys are being fetched.
 - **A connector deleted while a person connects to it leaves no connection
   behind.** The connect answers `404 connector_not_found`, or the delete
   answers `409 connector_in_use`, whichever came second.
