@@ -541,15 +541,6 @@ func (x viewConnections) CountByConnector(_ context.Context, refs []string) (map
 	return out, nil
 }
 
-func (x viewConnections) InUse(_ context.Context, connector string) (bool, error) {
-	for _, c := range x.v.d.connections {
-		if c.Connector == connector {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 // --- credentials ----------------------------------------------------------
 
 type viewCredentials struct{ v *view }

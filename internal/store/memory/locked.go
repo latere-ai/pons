@@ -104,11 +104,6 @@ func (x connections) CountByConnector(ctx context.Context, refs []string) (out m
 	return out, err
 }
 
-func (x connections) InUse(ctx context.Context, connector string) (used bool, err error) {
-	err = x.s.one(ctx, func(v *view) error { used, err = v.Connections().InUse(ctx, connector); return err })
-	return used, err
-}
-
 type credentials struct{ s *Store }
 
 func (x credentials) Put(ctx context.Context, connectionID string, c store.SealedCredential) (version int64, err error) {

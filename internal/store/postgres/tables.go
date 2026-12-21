@@ -494,12 +494,6 @@ func (x connections) CountByState(ctx context.Context) (map[store.State]int64, e
 	return out, rows.Err()
 }
 
-func (x connections) InUse(ctx context.Context, connector string) (bool, error) {
-	var used bool
-	err := x.v.q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE connector = $1)`, connector).Scan(&used)
-	return used, err
-}
-
 func (x connections) CountByConnector(ctx context.Context, refs []string) (map[string]int64, error) {
 	out := map[string]int64{}
 	if len(refs) == 0 {

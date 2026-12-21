@@ -71,7 +71,6 @@ type Connections interface {
     Touch(ctx context.Context, id string, at time.Time) error // last_used_at
     Delete(ctx context.Context, id string) error              // with its credential and its flow
     CountByState(ctx context.Context) (map[State]int64, error) // every owner's, for the pons.connections gauge
-    InUse(ctx context.Context, connector string) (bool, error)  // a connection names the reference
 }
 
 type Credentials interface {
@@ -351,8 +350,7 @@ the sweep of records and keys (`store.Sweep`), which `serve` runs every
 10 minutes. Three rules the contract leaves open are fixed in both
 adapters and the suite: `Touch` of an id that names nothing writes
 nothing and is no error, a move with an empty reason keeps the reason, and
-`InUse` answers whether a connection names a connector, which a delete of
-an added connector reads.
+a delete of an added connector that a connection names is refused.
 
 The carrier and the sign-in open a credential through one function,
 `signin.Open`; a value no listed key opens answers `503

@@ -197,8 +197,6 @@ func TestEveryMethodFailsOnAClosedPool(t *testing.T) {
 	add("connection delete", s.Connections().Delete(ctx, c.ID))
 	_, err = s.Connections().CountByState(ctx)
 	add("count", err)
-	_, err = s.Connections().InUse(ctx, "notion")
-	add("in use", err)
 	_, err = s.Connections().CountByConnector(ctx, []string{"notion"})
 	add("count by connector", err)
 	_, err = s.Credentials().Put(ctx, c.ID, cred)

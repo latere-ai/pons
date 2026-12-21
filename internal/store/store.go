@@ -243,8 +243,6 @@ type Connections interface {
 	PendingWithoutFlow(ctx context.Context, before time.Time, limit int) ([]string, error)
 	// CountByState counts every owner's connections per state.
 	CountByState(ctx context.Context) (map[State]int64, error)
-	// InUse reports whether a connection names the connector reference.
-	InUse(ctx context.Context, connector string) (bool, error)
 	// CountByConnector counts the connections of every owner that name
 	// each connector reference, in one statement; a reference no
 	// connection names is left out.

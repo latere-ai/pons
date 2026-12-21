@@ -325,9 +325,6 @@ func testConnectors(t *testing.T, e env) {
 	conn := Connection("alice", "wiki", store.StateConnected)
 	conn.Connector = wiki.ID
 	Create(t, e.st, conn)
-	used, err := e.st.Connections().InUse(ctx, wiki.ID)
-	ok(t, err)
-	failIf(t, !used, "the connector is not in use")
 	is(t, cs.Delete(ctx, wiki.ID), store.ErrInUse)
 	ok(t, e.st.Connections().Delete(ctx, conn.ID))
 	ok(t, cs.Delete(ctx, wiki.ID))
@@ -527,9 +524,6 @@ func testConnections(t *testing.T, e env) {
 	counts, err := cs.CountByState(ctx)
 	ok(t, err)
 	failIf(t, counts[store.StatePending] != 1 || counts[store.StateConnected] != 2 || counts[store.StateNeedsReconnect] != 0, "counts %v", counts)
-	used2, err := cs.InUse(ctx, "nothing")
-	ok(t, err)
-	failIf(t, used2, "a connector no connection names is in use")
 }
 
 func testNames(t *testing.T, e env) {
