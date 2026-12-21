@@ -225,12 +225,7 @@ func (c *Carrier) forwardMCP(w http.ResponseWriter, r *http.Request, call *call,
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
 			closeBody(resp)
-			call.outcome = OutcomeUpstreamRefused
-			reason := store.ReasonRevoked
-			if o.Connection.Auth == catalog.AuthClientCredentials {
-				reason = store.ReasonCredentialRefused
-			}
-			return signin.Refused(ctx, c.Store, retry, reason)
+			return c.refusedAgain(ctx, call, retry)
 		}
 	}
 	defer closeBody(resp)

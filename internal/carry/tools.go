@@ -71,11 +71,7 @@ func (c *Carrier) Tools(ctx context.Context, row store.Connection) ([]Tool, erro
 			return nil, err
 		}
 		if status == http.StatusUnauthorized {
-			reason := store.ReasonRevoked
-			if o.Connection.Auth == catalog.AuthClientCredentials {
-				reason = store.ReasonCredentialRefused
-			}
-			return nil, signin.Refused(ctx, c.Store, retry, reason)
+			return nil, c.refusedAgain(ctx, &l.call, retry)
 		}
 	}
 	if status/100 != 2 {

@@ -87,12 +87,7 @@ func (c *Carrier) forward(w http.ResponseWriter, r *http.Request, call *call, o 
 			}
 			if resp.StatusCode == http.StatusUnauthorized {
 				closeBody(resp)
-				call.outcome = OutcomeUpstreamRefused
-				reason := store.ReasonRevoked
-				if o.Connection.Auth == catalog.AuthClientCredentials {
-					reason = store.ReasonCredentialRefused
-				}
-				return signin.Refused(ctx, c.Store, retry, reason)
+				return c.refusedAgain(ctx, call, retry)
 			}
 		}
 	}
@@ -198,6 +193,17 @@ func (c *Carrier) refused(ctx context.Context, call *call, o signin.Opened, hasB
 		return o, false, err
 	}
 	return next, hasBody, nil
+}
+
+// refusedAgain handles a 401 to a credential that was just refreshed or
+// minted anew: nothing is left to try, and its connection moves.
+func (c *Carrier) refusedAgain(ctx context.Context, call *call, o signin.Opened) error {
+	call.outcome = OutcomeUpstreamRefused
+	reason := store.ReasonRevoked
+	if o.Connection.Auth == catalog.AuthClientCredentials {
+		reason = store.ReasonCredentialRefused
+	}
+	return signin.Refused(ctx, c.Store, o, reason)
 }
 
 // scopeChallenge reads the scope of an insufficient_scope challenge.
