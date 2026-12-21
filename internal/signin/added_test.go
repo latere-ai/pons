@@ -110,7 +110,7 @@ func TestAnAddedConnectorIdentifiesItself(t *testing.T) {
 	if f.ClientID != "wiki-client" || f.RedirectURI != r.s.RedirectURI() {
 		t.Fatalf("a registered client's flow %+v", f)
 	}
-	dest, err := r.s.Callback(ctx, browser(t, address))
+	dest, err := r.s.Callback(ctx, "", browser(t, address))
 	if err != nil || !strings.Contains(dest, "code=") {
 		t.Fatalf("a registered client's sign-in: %s %v", dest, err)
 	}
@@ -235,20 +235,14 @@ func TestACallbackOfItsOwnPerIssuer(t *testing.T) {
 				t.Fatalf("vouched %v: the answer came back to %s", vouched, landed)
 			}
 			before := r.tokenCalls()
-			var dest string
-			var err error
-			if at == "" {
-				dest, err = r.s.Callback(ctx, landed.Query())
-			} else {
-				dest, err = r.s.CallbackAt(ctx, at, landed.Query())
-			}
+			dest, err := r.s.Callback(ctx, at, landed.Query())
 			if err != nil || !strings.Contains(dest, "error=sign_in_failed") || r.tokenCalls() != before {
 				t.Fatalf("vouched %v: an answer at %q: %s %v, token requests %d to %d", vouched, at, dest, err, before, r.tokenCalls())
 			}
 		}
 		c, address, _ := r.connect("accepted"+map[bool]string{true: "v"}[vouched], conn)
 		landed := follow(t, address)
-		dest, err := r.s.CallbackAt(ctx, key, landed.Query())
+		dest, err := r.s.Callback(ctx, key, landed.Query())
 		if err != nil || !strings.Contains(dest, "code=") {
 			t.Fatalf("vouched %v: an answer at its own callback: %s %v", vouched, dest, err)
 		}
@@ -295,7 +289,7 @@ func TestACallbackOfItsOwnPerIssuer(t *testing.T) {
 	if f.RedirectURI != r.s.RedirectURI() {
 		t.Fatalf("a server that sends iss signs in at %s", f.RedirectURI)
 	}
-	if dest, err := r.s.CallbackAt(ctx, key, browser(t, address)); err != nil || !strings.Contains(dest, "error=sign_in_failed") {
+	if dest, err := r.s.Callback(ctx, key, browser(t, address)); err != nil || !strings.Contains(dest, "error=sign_in_failed") {
 		t.Fatalf("an answer of the shared callback at an issuer's own: %s %v", dest, err)
 	}
 }

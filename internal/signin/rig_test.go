@@ -300,7 +300,7 @@ func (r *rig) pending(owner, connector string, requested []string) (store.Connec
 func (r *rig) signIn(owner, connector string) store.Connection {
 	r.t.Helper()
 	c, address, _ := r.pending(owner, connector, nil)
-	dest, err := r.s.Callback(context.Background(), browser(r.t, address))
+	dest, err := r.s.Callback(context.Background(), "", browser(r.t, address))
 	if err != nil {
 		r.t.Fatal(err)
 	}

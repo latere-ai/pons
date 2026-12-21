@@ -22,7 +22,7 @@ import (
 // callback sends the callback a query and reads where it sent the browser.
 func (r *rig) callback(q url.Values) url.Values {
 	r.t.Helper()
-	dest, err := r.s.Callback(context.Background(), q)
+	dest, err := r.s.Callback(context.Background(), "", q)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestCallbackIsOnce(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t)
 	for _, q := range []url.Values{{}, {"state": {"no-flow-has-this"}, "code": {"c"}}} {
-		if _, err := r.s.Callback(ctx, q); !errors.Is(err, ErrNoFlow) {
+		if _, err := r.s.Callback(ctx, "", q); !errors.Is(err, ErrNoFlow) {
 			t.Fatalf("%v: %v", q, err)
 		}
 	}
@@ -180,7 +180,7 @@ func TestCallbackIsOnce(t *testing.T) {
 	if got := r.callback(q); got.Get("code") == "" || got.Get("connection") == "" {
 		t.Fatalf("the first callback %v", got)
 	}
-	if _, err := r.s.Callback(ctx, q); !errors.Is(err, ErrNoFlow) {
+	if _, err := r.s.Callback(ctx, "", q); !errors.Is(err, ErrNoFlow) {
 		t.Fatalf("a second callback: %v", err)
 	}
 	_, address, _ = r.pending("bob", "issued", nil)

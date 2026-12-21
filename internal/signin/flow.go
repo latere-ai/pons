@@ -130,28 +130,16 @@ func (s *Signin) end(ctx context.Context, f store.Flow, outcome string) {
 }
 
 // Callback takes the answer the other service sent a person's browser back
-// with to the shared callback (specs/007-sign-in.md): it finds the flow by
-// its state, validates iss before the code goes anywhere, exchanges the
-// code at the flow's token endpoint, reads the account once, seals the
-// tokens with the flow, and mints the finish code. It answers where the
-// browser goes: the flow's return_to and no other address. ErrNoFlow is a
-// state no live flow has.
-func (s *Signin) Callback(ctx context.Context, q url.Values) (string, error) {
-	return s.callback(ctx, q, "")
-}
-
-// CallbackAt is Callback at the callback of the issuer whose key is key,
-// or at the shared one for "" (specs/016-connectors-added-for-others.md):
-// the key is compared with the flow's recorded issuer before the code goes
-// anywhere, so an answer that arrives at another server's address is
-// refused.
-func (s *Signin) CallbackAt(ctx context.Context, key string, q url.Values) (string, error) {
-	return s.callback(ctx, q, key)
-}
-
-// callback is the callback at the shared address, key "", or at an
-// issuer's own.
-func (s *Signin) callback(ctx context.Context, q url.Values, key string) (string, error) {
+// with (specs/007-sign-in.md): it finds the flow by its state, validates iss
+// before the code goes anywhere, exchanges the code at the flow's token
+// endpoint, reads the account once, seals the tokens with the flow, and mints
+// the finish code. key names the issuer whose own callback the answer arrived
+// at, and is empty for the shared one
+// (specs/016-connectors-added-for-others.md): it is compared with the flow's
+// recorded issuer first too, so an answer that arrives at another server's
+// address is refused. It answers where the browser goes: the flow's return_to
+// and no other address. ErrNoFlow is a state no live flow has.
+func (s *Signin) Callback(ctx context.Context, key string, q url.Values) (string, error) {
 	state := q.Get("state")
 	if state == "" {
 		return "", ErrNoFlow

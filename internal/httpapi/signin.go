@@ -221,7 +221,7 @@ const expiredPage = `<!doctype html>
 func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	dest, err := s.Signin.CallbackAt(r.Context(), r.PathValue("key"), r.URL.Query())
+	dest, err := s.Signin.Callback(r.Context(), r.PathValue("key"), r.URL.Query())
 	switch {
 	case errors.Is(err, signin.ErrNoFlow):
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -254,7 +254,7 @@ func TestRegistrationIsKeptPerIssuer(t *testing.T) {
 	_, address, _ := r.pending("bob", "found", nil)
 	q := browser(t, address)
 	r.auth.Set(func(sw *stubs.AuthSwitches) { sw.RefuseClient = true })
-	if dest, err := r.s.Callback(ctx, q); err != nil || !strings.Contains(dest, "error=sign_in_failed") {
+	if dest, err := r.s.Callback(ctx, "", q); err != nil || !strings.Contains(dest, "error=sign_in_failed") {
 		t.Fatalf("a refused client: %s %v", dest, err)
 	}
 	if _, err := r.st.Registrations().Get(ctx, r.auth.Issuer(), r.s.RedirectURI()); err == nil {
