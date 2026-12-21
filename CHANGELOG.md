@@ -48,6 +48,9 @@ here is refused before it is pushed.
 - **Calls refused at the same moment share one new token.** For a connector
   that takes a client, each of them asked the token endpoint for a token of
   its own, one after the other.
+- **A connector deleted while a person connects to it leaves no connection
+  behind.** The connect answers `404 connector_not_found`, or the delete
+  answers `409 connector_in_use`, whichever came second.
 
 ## v0.8.1 - 2026-12-11
 

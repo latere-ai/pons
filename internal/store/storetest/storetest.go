@@ -289,6 +289,37 @@ func testConnectors(t *testing.T, e env) {
 		failIf(t, got.Title != "first" || got.Icon != "second", "after two locked writes: title %q, icon %q", got.Title, got.Icon)
 	}
 
+	// A connect that holds the connector and a delete of it: either the
+	// connection is there and the connector stays, or neither is.
+	for range 20 {
+		c := wiki
+		c.ID, c.Owner, c.Name = id.New(id.Connector), "erin", id.New(id.Connector)[4:]
+		ok(t, cs.Create(ctx, c, 0))
+		conn := Connection("erin", "c-"+c.Name, store.StateConnected)
+		conn.Connector = c.ID
+		errs := race(2, func(i int) error {
+			if i == 0 {
+				return e.st.Tx(ctx, func(tx store.Tx) error {
+					if _, err := tx.Connectors().Lock(ctx, c.ID); err != nil {
+						return err
+					}
+					return tx.Connections().Create(ctx, conn, 0)
+				})
+			}
+			return cs.Delete(ctx, c.ID)
+		})
+		_, cerr := cs.Get(ctx, c.ID)
+		_, nerr := e.st.Connections().Get(ctx, conn.ID)
+		switch {
+		case errs[0] == nil && errors.Is(errs[1], store.ErrInUse):
+			failIf(t, cerr != nil || nerr != nil, "the connect won, and the connector is %v, the connection %v", cerr, nerr)
+		case errs[1] == nil && errors.Is(errs[0], store.ErrNotFound):
+			failIf(t, !errors.Is(cerr, store.ErrNotFound) || !errors.Is(nerr, store.ErrNotFound), "the delete won, and the connector is %v, the connection %v", cerr, nerr)
+		default:
+			t.Fatalf("a connect and a delete: %v and %v", errs[0], errs[1])
+		}
+	}
+
 	// A connector in use is not removed.
 	is(t, cs.Delete(ctx, id.New(id.Connector)), store.ErrNotFound)
 	conn := Connection("alice", "wiki", store.StateConnected)

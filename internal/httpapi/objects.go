@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"latere.ai/x/pons/catalog"
+	"latere.ai/x/pons/internal/apierr"
 	"latere.ai/x/pons/internal/signin"
 	"latere.ai/x/pons/internal/store"
 )
@@ -91,6 +92,20 @@ func (c connector) addedURL() string {
 		return c.added.URL
 	}
 	return ""
+}
+
+// hold keeps an added connector until the transaction that creates a
+// connection to it ends, so the connector is not deleted under it: 404
+// connector_not_found when it is gone already.
+func (c connector) hold(ctx context.Context, tx store.Tx) error {
+	if c.added == nil {
+		return nil
+	}
+	_, err := tx.Connectors().Lock(ctx, c.added.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return apierr.OnField(apierr.CodeConnectorNotFound, "connector", "")
+	}
+	return err
 }
 
 // view is a connector as the API shows it, with no count of its

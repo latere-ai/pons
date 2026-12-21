@@ -79,6 +79,9 @@ func (s *Server) connectBySignIn(w http.ResponseWriter, r *http.Request, c acces
 		return err
 	}
 	made, err := s.idempotent(r, c, r.Header.Get("Idempotency-Key"), routeConnect, row.ID, func(tx store.Tx) error {
+		if err := conn.hold(ctx, tx); err != nil {
+			return err
+		}
 		if err := tx.Connections().Create(ctx, row, limit); err != nil {
 			return err
 		}

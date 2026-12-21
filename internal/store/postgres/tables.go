@@ -194,23 +194,22 @@ WHERE owner = ANY($1) AND ($2 = '' OR id < $2) ORDER BY id DESC LIMIT $3`, owner
 
 func (x connectors) Delete(ctx context.Context, id string) error {
 	return x.v.atomic(ctx, func(q querier) error {
+		// The connector's row is locked first, so a connect that holds it by
+		// Lock either commits before and is seen by the next statement, or
+		// finds the connector gone.
+		var held int
+		if err := q.QueryRow(ctx, `SELECT 1 FROM connectors WHERE id = $1 FOR UPDATE`, id).Scan(&held); err != nil {
+			return one(err)
+		}
 		var used bool
-		err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connectors WHERE id = $1),
-       EXISTS (SELECT 1 FROM connections WHERE connector = $1)`, id).Scan(new(bool), &used)
-		if err != nil {
+		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE connector = $1)`, id).Scan(&used); err != nil {
 			return err
 		}
 		if used {
 			return store.ErrInUse
 		}
-		tag, err := q.Exec(ctx, `DELETE FROM connectors WHERE id = $1`, id)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return store.ErrNotFound
-		}
-		return nil
+		_, err := q.Exec(ctx, `DELETE FROM connectors WHERE id = $1`, id)
+		return err
 	})
 }
 

@@ -188,7 +188,9 @@ type Connectors interface {
 	// lists none.
 	List(ctx context.Context, owners []string, p Page) (cs []Connector, next string, err error)
 	// Delete removes one: ErrNotFound, and ErrInUse while a connection
-	// names it.
+	// names it. A connection to an added connector is created in a
+	// transaction that holds the connector by Lock, so none is left naming
+	// a connector that is gone.
 	Delete(ctx context.Context, id string) error
 }
 

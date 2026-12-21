@@ -358,6 +358,39 @@ func (h *harness) callback(t testing.TB, landed *url.URL) *url.URL {
 	return back
 }
 
+// A connect to a connector deleted in the same moment answers that the
+// connector is not there, and leaves no connection.
+func TestAConnectBesideTheConnectorsDelete(t *testing.T) {
+	h := newHarness(t)
+	h.signsIn()
+	for name, body := range map[string]map[string]any{
+		"none":  {"type": "none"},
+		"oauth": nil,
+	} {
+		h.up.mcp.Set(func(sw *stubs.ConnectorSwitches) { sw.Servers = nil })
+		if body == nil {
+			h.signsIn()
+		}
+		h.authz.set(orgPolicy)
+		ctr := idOf(t, h.add("admin", name, body))
+		h.during(authorizer.ActionConnectionCreate, orgPolicy, func() {
+			if a := h.do(http.MethodDelete, "/v1/connectors/"+ctr, "admin", nil); a.status != http.StatusNoContent {
+				t.Errorf("%s: the delete between: %d %s", name, a.status, a.body)
+			}
+		})
+		connect := map[string]any{"connector": ctr}
+		if body == nil {
+			connect["return_to"] = "https://app.example.com/done"
+		}
+		if a := h.do(http.MethodPost, "/v1/connections", "alice", connect); a.status != http.StatusNotFound || a.code() != apierr.CodeConnectorNotFound || a.detail("field") != "connector" {
+			t.Errorf("%s: the connect: %d %s", name, a.status, a.body)
+		}
+		if n, err := h.store.Connections().CountByConnector(t.Context(), []string{ctr}); err != nil || n[ctr] != 0 {
+			t.Errorf("%s: %d connections name a connector that is gone: %v", name, n[ctr], err)
+		}
+	}
+}
+
 // A reconnect of a connection that another request moved in the same moment
 // answers that, with the state it is in now, and works when sent again.
 func TestAReconnectBesideAnotherMove(t *testing.T) {
