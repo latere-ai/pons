@@ -43,8 +43,6 @@ const (
 	warmTimeout = 10 * time.Second
 	// sweepEvery is how often a replica sweeps old records and keys.
 	sweepEvery = 10 * time.Minute
-	// rewrapBatch is how many rows one rewrap transaction holds.
-	rewrapBatch = 100
 )
 
 // Hooks are what a test hands the server that no variable sets.
@@ -302,7 +300,7 @@ func (srv *server) rewrap(ctx context.Context) {
 	if len(srv.settings.SealingKeys) < 2 {
 		return
 	}
-	n, err := store.Rewrap(ctx, srv.store, srv.sealer, rewrapBatch)
+	n, err := store.Rewrap(ctx, srv.store, srv.sealer, store.RewrapBatchSize)
 	if err != nil && ctx.Err() == nil {
 		srv.log.WarnContext(ctx, "a rewrap stopped; the next start takes it up", "count", n, "error", err.Error())
 		return

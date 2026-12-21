@@ -18,12 +18,6 @@ import (
 	"latere.ai/x/pons/internal/store"
 )
 
-// The bounds of a page.
-const (
-	defaultLimit = 50
-	maxLimit     = 200
-)
-
 // decode reads a JSON body into v: one object, no member the contract does
 // not describe, nothing after it. The errors are the contract's.
 func decode(r *http.Request, v any) error {
@@ -79,13 +73,13 @@ func memberPath(p jsontext.Pointer) []string {
 // page reads limit and cursor: 50 by default, 200 at most, and a cursor
 // the caller treats as opaque.
 func page(r *http.Request) (store.Page, error) {
-	p := store.Page{Limit: defaultLimit, Cursor: r.URL.Query().Get("cursor")}
+	p := store.Page{Limit: store.DefaultLimit, Cursor: r.URL.Query().Get("cursor")}
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
 			return p, apierr.OnField(apierr.CodeInvalidField, "limit", "not_a_positive_number")
 		}
-		p.Limit = min(n, maxLimit)
+		p.Limit = min(n, store.MaxLimit)
 	}
 	return p, nil
 }
