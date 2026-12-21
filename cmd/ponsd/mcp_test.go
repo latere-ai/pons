@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -151,6 +152,20 @@ func (s *stack) hold(t *testing.T, sub, con string, n int) func() {
 	}
 }
 
+// silent calls count on a connection as sub while the stub connector's
+// stream goes silent after its first event: the event arrives, and the
+// answer then breaks off at the idle time instead of ending as if whole.
+func (s *stack) silent(t *testing.T, sub, con string) {
+	t.Helper()
+	start := time.Now()
+	resp, end := s.open(http.MethodPost, sub, con, toolCall("count", nil), mcpHeaders("tools/call", "count")...)
+	defer end()
+	got, err := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || strings.Count(string(got), "data:") != 1 || !errors.Is(err, io.ErrUnexpectedEOF) || time.Since(start) > 2*time.Second {
+		t.Fatalf("a silent stream: %d, %v in %v: %s", resp.StatusCode, err, time.Since(start), got)
+	}
+}
+
 // records are a connection's call records, oldest first, once there are at
 // least n of them or five seconds have passed: a record is written after
 // its answer.
@@ -263,8 +278,8 @@ func TestAConnectorSetsNoCookie(t *testing.T) {
 }
 
 // An answer is bounded: headers past 64 KiB end as 502, a large answer
-// passes whole as it streams, a stream that goes silent ends at its idle
-// time with outcome timeout, and an endless stream holds one place, so the
+// passes whole as it streams, a stream that goes silent breaks off at its
+// idle time with outcome timeout, and an endless stream holds one place, so the
 // connection still answers, until its caller goes away.
 func TestAnAnswerIsBounded(t *testing.T) {
 	s := startStack(t, stubs.NewIssuer(t), map[string]string{"PONS_STREAM_IDLE_TIMEOUT": "300ms"})
@@ -281,10 +296,7 @@ func TestAnAnswerIsBounded(t *testing.T) {
 		t.Fatalf("a large answer: %d, %d bytes", a.status, len(a.body))
 	}
 	set(func(sw *stubs.ConnectorSwitches) { sw.AnswerBytes, sw.Gap = 0, 3*time.Second })
-	start := time.Now()
-	if a := s.callTool("alice", con, "count", nil); a.status != http.StatusOK || strings.Count(string(a.body), "data:") != 1 || time.Since(start) > 2*time.Second {
-		t.Fatalf("a silent stream: %d in %v: %s", a.status, time.Since(start), a.body)
-	}
+	s.silent(t, "alice", con)
 	set(func(sw *stubs.ConnectorSwitches) { sw.Gap, sw.Endless = 0, true })
 	resp, end := s.open(http.MethodPost, "alice", con, toolCall("count", nil), mcpHeaders("tools/call", "count")...)
 	readUntil(t, resp.Body, ": keep-alive")
@@ -331,10 +343,7 @@ func TestSizesAndTimeoutsEndACall(t *testing.T) {
 		t.Fatalf("no headers: %d in %v: %s", a.status, time.Since(start), a.body)
 	}
 	up.mcp.Set(func(sw *stubs.ConnectorSwitches) { sw.Slow, sw.Gap = 0, 3*time.Second })
-	start = time.Now()
-	if a := s.callTool("alice", con, "count", nil); a.status != http.StatusOK || strings.Count(string(a.body), "data:") != 1 || time.Since(start) > 2*time.Second {
-		t.Fatalf("a silent stream: %d in %v: %s", a.status, time.Since(start), a.body)
-	}
+	s.silent(t, "alice", con)
 	up.mcp.Set(func(sw *stubs.ConnectorSwitches) { sw.Gap, sw.Endless = 0, true })
 	release := s.hold(t, "alice", con, 16)
 	if a := s.listTools("alice", con); a.status != http.StatusTooManyRequests || a.code() != "rate_limited" {
