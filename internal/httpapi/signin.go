@@ -189,7 +189,15 @@ func (s *Server) reconnect(w http.ResponseWriter, r *http.Request, c access.Call
 		return tx.Connections().Move(ctx, row.ID, row.State, store.StatePending, "")
 	})
 	switch {
-	case errors.Is(err, store.ErrStateMoved), errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrStateMoved):
+		// Another request moved the connection since it was read. The caller
+		// is told the state it is in now.
+		now, err := s.load(r)
+		if err != nil {
+			return err
+		}
+		return &apierr.Error{Code: apierr.CodeConnectionNotConnected, Reason: "state_moved", Extra: map[string]any{"state": string(now.State)}}
+	case errors.Is(err, store.ErrNotFound):
 		return apierr.Fail(apierr.CodeConnectionNotFound, "")
 	case err != nil:
 		return apierr.Internal(err)

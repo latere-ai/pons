@@ -19,6 +19,7 @@ import (
 	"latere.ai/x/pons/authorizer"
 	"latere.ai/x/pons/internal/access"
 	"latere.ai/x/pons/internal/apierr"
+	"latere.ai/x/pons/internal/store"
 	"latere.ai/x/pons/test/stubs"
 )
 
@@ -355,6 +356,31 @@ func (h *harness) callback(t testing.TB, landed *url.URL) *url.URL {
 		t.Fatal(err)
 	}
 	return back
+}
+
+// A reconnect of a connection that another request moved in the same moment
+// answers that, with the state it is in now, and works when sent again.
+func TestAReconnectBesideAnotherMove(t *testing.T) {
+	h := newHarness(t)
+	h.authz.set(orgPolicy)
+	h.signsIn()
+	con, _, back := h.signIn(t, "alice", idOf(t, h.add("admin", "wiki", nil)))
+	if a := h.confirm(t, "alice", con, back); a.status != http.StatusOK {
+		t.Fatalf("the confirm: %d %s", a.status, a.body)
+	}
+	h.during(authorizer.ActionConnectionCreate, orgPolicy, func() {
+		if err := h.store.Connections().Move(t.Context(), con, store.StateConnected, store.StateNeedsReconnect, store.ReasonRevoked); err != nil {
+			t.Error(err)
+		}
+	})
+	body := map[string]any{"return_to": "https://app.example.com/done"}
+	a := h.do(http.MethodPost, "/v1/connections/"+con+"/reconnect", "alice", body)
+	if a.status != http.StatusConflict || a.code() != apierr.CodeConnectionNotConnected || a.detail("reason") != "state_moved" || a.detail("state") != string(store.StateNeedsReconnect) {
+		t.Fatalf("the reconnect: %d %s", a.status, a.body)
+	}
+	if a := h.do(http.MethodPost, "/v1/connections/"+con+"/reconnect", "alice", body); a.status != http.StatusOK {
+		t.Fatalf("the reconnect sent again: %d %s", a.status, a.body)
+	}
 }
 
 // signIn connects a connector whose people sign in, follows the sign-in,

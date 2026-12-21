@@ -522,10 +522,11 @@ acts on. `details.state` is the connection's state, and
 `not_confirmed` for a sign-in not yet confirmed, `connector_removed`
 when its catalog entry is gone, `connector_disabled` when the connector
 is turned off, `scope_insufficient` when the service asked for more
-scopes, which `details.scopes` names, or `kept_apart_from_google` when
-the session already used a connection the installation keeps apart from
-this one, Google's connectors on one side and added servers on the
-other. For `connector_disabled`, tell the person the server is turned
+scopes, which `details.scopes` names, `state_moved` when another request
+changed the connection at the same moment, or `kept_apart_from_google`
+when the session already used a connection the installation keeps apart
+from this one, Google's connectors on one side and added servers on the
+other. For `state_moved`, send the request again. For `connector_disabled`, tell the person the server is turned
 off; for `kept_apart_from_google`, that this conversation cannot use it
 and a new one can; in each other case, offer the person to reconnect,
 or to give a new key.

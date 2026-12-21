@@ -39,6 +39,9 @@ here is refused before it is pushed.
   connection_not_found`.** With the same `Idempotency-Key` it answered `500
   internal` for the rest of the day. Repeating an add whose connector was
   deleted answers `404 connector_not_found` in the same way.
+- **A reconnect beside another change of the connection answers `409
+  connection_not_connected`** with the reason `state_moved` and the state the
+  connection is in now. It answered that the connection does not exist.
 
 ## v0.8.1 - 2026-12-11
 
