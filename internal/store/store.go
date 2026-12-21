@@ -181,6 +181,9 @@ type Connectors interface {
 	Update(ctx context.Context, c Connector) error
 	// Get reads one by id: ErrNotFound.
 	Get(ctx context.Context, id string) (Connector, error)
+	// Lock is Get inside a transaction that holds the connector until it
+	// ends, so what is written next is decided from the row as it is.
+	Lock(ctx context.Context, id string) (Connector, error)
 	// List is the connectors of the owners, newest first. An empty owners
 	// lists none.
 	List(ctx context.Context, owners []string, p Page) (cs []Connector, next string, err error)

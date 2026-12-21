@@ -169,6 +169,11 @@ func (x connectors) Get(ctx context.Context, id string) (store.Connector, error)
 	return c, one(err)
 }
 
+func (x connectors) Lock(ctx context.Context, id string) (store.Connector, error) {
+	c, err := scanConnector(x.v.q.QueryRow(ctx, `SELECT `+connectorCols+` FROM connectors WHERE id = $1 FOR UPDATE`, id))
+	return c, one(err)
+}
+
 func (x connectors) List(ctx context.Context, owners []string, p store.Page) ([]store.Connector, string, error) {
 	if len(owners) == 0 {
 		return nil, "", nil

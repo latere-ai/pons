@@ -261,6 +261,34 @@ func testConnectors(t *testing.T, e env) {
 	ok(t, err)
 	failIf(t, len(both) != 2, "alice and bob hold %d", len(both))
 
+	// Two writes that each read under Lock both hold.
+	_, err = cs.Lock(ctx, id.New(id.Connector))
+	is(t, err, store.ErrNotFound)
+	for range 20 {
+		c := wiki
+		c.ID, c.Owner, c.Name, c.Title, c.Icon = id.New(id.Connector), "dave", id.New(id.Connector)[4:], "", ""
+		ok(t, cs.Create(ctx, c, 0))
+		for _, err := range race(2, func(i int) error {
+			return e.st.Tx(ctx, func(tx store.Tx) error {
+				row, err := tx.Connectors().Lock(ctx, c.ID)
+				if err != nil {
+					return err
+				}
+				if i == 0 {
+					row.Title = "first"
+				} else {
+					row.Icon = "second"
+				}
+				return tx.Connectors().Update(ctx, row)
+			})
+		}) {
+			ok(t, err)
+		}
+		got, err := cs.Get(ctx, c.ID)
+		ok(t, err)
+		failIf(t, got.Title != "first" || got.Icon != "second", "after two locked writes: title %q, icon %q", got.Title, got.Icon)
+	}
+
 	// A connector in use is not removed.
 	is(t, cs.Delete(ctx, id.New(id.Connector)), store.ErrNotFound)
 	conn := Connection("alice", "wiki", store.StateConnected)

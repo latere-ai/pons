@@ -78,33 +78,25 @@ func (s *Server) editConnector(w http.ResponseWriter, r *http.Request, c access.
 	if err := immutable(req, conn); err != nil {
 		return err
 	}
-	edited, secret, err := applyEdit(req, conn)
-	if err != nil {
-		return err
-	}
-	row := *conn.added
-	row.Title, row.Description, row.Icon = edited.Title, edited.Description, edited.Icon
-	if req.Disabled != nil {
-		row.Disabled = *req.Disabled
-	}
-	if secret != nil {
-		if row.ClientSecret, err = s.sealClient(row.ID, conn.found.TokenEndpoint, *secret); err != nil {
+	err = s.Store.Tx(r.Context(), func(tx store.Tx) error {
+		// The edit is applied to the connector as it is now, held until the
+		// write, so an edit made since the read above is kept.
+		row, err := tx.Connectors().Lock(r.Context(), res.ID)
+		if err != nil {
 			return err
 		}
-	}
-	if row.Auth, err = json.Marshal(edited.Auth, wire.Stored); err != nil {
-		return apierr.Internal(err)
-	}
-	if row.Tools, err = json.Marshal(edited.Tools, wire.Stored); err != nil {
-		return apierr.Internal(err)
-	}
-	switch err := s.Store.Connectors().Update(r.Context(), row); {
+		if row, err = s.edit(req, row); err != nil {
+			return err
+		}
+		return tx.Connectors().Update(r.Context(), row)
+	})
+	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return apierr.Fail(apierr.CodeConnectorNotFound, "")
 	case err != nil:
-		return apierr.Internal(err)
+		return apierr.Classify(err)
 	}
-	stored, err := s.Store.Connectors().Get(r.Context(), row.ID)
+	stored, err := s.Store.Connectors().Get(r.Context(), res.ID)
 	if err != nil {
 		return apierr.Internal(err)
 	}
@@ -117,6 +109,34 @@ func (s *Server) editConnector(w http.ResponseWriter, r *http.Request, c access.
 		return err
 	}
 	return write(w, http.StatusOK, v)
+}
+
+// edit is a stored connector with the edit's changes.
+func (s *Server) edit(req editRequest, row store.Connector) (store.Connector, error) {
+	conn, err := fromRow(row)
+	if err != nil {
+		return store.Connector{}, err
+	}
+	edited, secret, err := applyEdit(req, conn)
+	if err != nil {
+		return store.Connector{}, err
+	}
+	row.Title, row.Description, row.Icon = edited.Title, edited.Description, edited.Icon
+	if req.Disabled != nil {
+		row.Disabled = *req.Disabled
+	}
+	if secret != nil {
+		if row.ClientSecret, err = s.sealClient(row.ID, conn.found.TokenEndpoint, *secret); err != nil {
+			return store.Connector{}, err
+		}
+	}
+	if row.Auth, err = json.Marshal(edited.Auth, wire.Stored); err != nil {
+		return store.Connector{}, err
+	}
+	if row.Tools, err = json.Marshal(edited.Tools, wire.Stored); err != nil {
+		return store.Connector{}, err
+	}
+	return row, nil
 }
 
 // immutable refuses a change of a member that never changes, 400

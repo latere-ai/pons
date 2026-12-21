@@ -289,6 +289,11 @@ func (x viewConnectors) Get(_ context.Context, id string) (store.Connector, erro
 	return cloneConnector(c), nil
 }
 
+// Lock is Get: a transaction holds the whole store.
+func (x viewConnectors) Lock(ctx context.Context, id string) (store.Connector, error) {
+	return x.Get(ctx, id)
+}
+
 func (x viewConnectors) List(_ context.Context, owners []string, p store.Page) ([]store.Connector, string, error) {
 	var rows []store.Connector
 	for _, c := range x.v.d.connectors {

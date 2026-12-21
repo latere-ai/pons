@@ -27,6 +27,11 @@ func (x connectors) Get(ctx context.Context, id string) (out store.Connector, er
 	return out, err
 }
 
+func (x connectors) Lock(ctx context.Context, id string) (out store.Connector, err error) {
+	err = x.s.one(ctx, func(v *view) error { out, err = v.Connectors().Lock(ctx, id); return err })
+	return out, err
+}
+
 func (x connectors) List(ctx context.Context, owners []string, p store.Page) (out []store.Connector, next string, err error) {
 	err = x.s.one(ctx, func(v *view) error { out, next, err = v.Connectors().List(ctx, owners, p); return err })
 	return out, next, err

@@ -123,6 +123,30 @@ func TestAnEditChangesWhatMayChange(t *testing.T) {
 	}
 }
 
+// An edit changes what it names and nothing else: a connector turned off, and
+// a tool hidden, by another person's edit while this one is decided stay so.
+func TestTwoEditsAtOnceBothHold(t *testing.T) {
+	h := newHarness(t)
+	h.authz.set(orgPolicy)
+	h.signsIn()
+	path := "/v1/connectors/" + idOf(t, h.add("admin", "wiki", nil))
+	h.during(authorizer.ActionConnectorUpdate, orgPolicy, func() {
+		if a := h.do(http.MethodPatch, path, "admin", map[string]any{"disabled": true, "tools": map[string]any{"hidden": []string{"delete_*"}}}); a.status != http.StatusOK {
+			t.Errorf("the edit between: %d %s", a.status, a.body)
+		}
+	})
+	a := h.do(http.MethodPatch, path, "admin", map[string]any{"title": "Team wiki", "tools": map[string]any{"read_only": []string{"get_*"}}})
+	if a.status != http.StatusOK {
+		t.Fatalf("the edit: %d %s", a.status, a.body)
+	}
+	for _, got := range []map[string]any{a.json(t), h.do(http.MethodGet, path, "admin", nil).json(t)} {
+		tools := got["tools"].(map[string]any)
+		if got["title"] != "Team wiki" || got["disabled"] != true || len(tools["hidden"].([]any)) != 1 || len(tools["read_only"].([]any)) != 1 {
+			t.Fatalf("after both edits: %v", got)
+		}
+	}
+}
+
 // A changed tool mark holds the next call on a second replica, which reads
 // the connector from the store at the request, with no restart.
 func TestAnEditHoldsTheNextCallOnEveryReplica(t *testing.T) {

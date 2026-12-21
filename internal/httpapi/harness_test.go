@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -189,10 +190,11 @@ func (h *harness) during(action string, decide func(access.Caller, access.Questi
 			return access.NewAuthorizer(access.OwnerPolicy{}).Authorize(context.Background(), c, q)
 		}
 	}
-	var once sync.Once
+	// The questions of fn's own requests do not run it again.
+	var ran atomic.Bool
 	h.authz.set(func(c access.Caller, q access.Question) (access.Decision, error) {
-		if string(q.Action) == action {
-			once.Do(fn)
+		if string(q.Action) == action && ran.CompareAndSwap(false, true) {
+			fn()
 		}
 		return decide(c, q)
 	})

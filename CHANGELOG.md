@@ -28,6 +28,10 @@ here is refused before it is pushed.
   its client reports an error. The same holds for an answer, or an event
   stream, that is silent for `PONS_STREAM_IDLE_TIMEOUT`: it ends with an
   error where it ended cleanly before.
+- **Two edits of one connector at the same time both hold.** An edit wrote
+  the connector as it had read it, so a connector that another person turned
+  off, or a tool they hid, in the same moment came back. An edit now changes
+  only what it names.
 
 ## v0.8.1 - 2026-12-11
 
