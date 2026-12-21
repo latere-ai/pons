@@ -282,7 +282,9 @@ browser to it.
    connection's yet.
 6. **A finish code is minted**: 32 random bytes, base64url, of which
    only the SHA-256 is stored. The `state` hash is cleared, so a second
-   callback finds no flow, and the flow's time is set to 2 minutes.
+   callback finds no flow, and the flow's time is set to 2 minutes. One
+   already on its way, whose code the token endpoint refuses as used,
+   ends the flow only while no other callback has answered it.
 7. **The browser is sent on** with `302` to `return_to`, `connection`
    and `code` added, `Cache-Control: no-store` and `Referrer-Policy:
    no-referrer`.

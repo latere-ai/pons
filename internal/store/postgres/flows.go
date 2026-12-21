@@ -141,10 +141,13 @@ UPDATE flows SET state_hash = NULL, finish_hash = $2, pending_kind = $3, pending
 	return x.matched(ctx, f.ID, tag.RowsAffected(), err)
 }
 
-func (x flows) End(ctx context.Context, id string, at time.Time) error {
+func (x flows) End(ctx context.Context, id string, from store.FlowStatus, at time.Time) error {
+	if err := store.CheckEnd(from); err != nil {
+		return err
+	}
 	tag, err := x.v.q.Exec(ctx, `
 UPDATE flows SET state_hash = NULL, finish_hash = NULL, expires_at = $2
- WHERE id = $1 AND `+store.FlowIn(store.FlowTable.Sources(store.FlowEnded)...), id, at)
+ WHERE id = $1 AND `+store.FlowIn(from), id, at)
 	return x.matched(ctx, id, tag.RowsAffected(), err)
 }
 

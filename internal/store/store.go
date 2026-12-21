@@ -337,9 +337,11 @@ type Flows interface {
 	Answer(ctx context.Context, f Flow) error
 	// End sets the time of the flow id names to at and clears its hashes,
 	// so no callback or confirm matches it again and the next sweep takes
-	// it. It matches only while a hash is set: ErrStateMoved when the flow
-	// already ended or was replaced, ErrNotFound when it is gone.
-	End(ctx context.Context, id string, at time.Time) error
+	// it. It matches only while the flow is in from, the state it was read
+	// in: ErrIllegalMove before any statement when from is ended,
+	// ErrStateMoved when the flow was answered or ended since, ErrNotFound
+	// when it is gone.
+	End(ctx context.Context, id string, from FlowStatus, at time.Time) error
 	// Delete removes the flow with the id, in any state: ErrStateMoved,
 	// changing nothing, when no flow has it any more, because a newer flow
 	// replaced it, the sweep took it or it was deleted already.

@@ -232,6 +232,52 @@ func TestCallbackIsOnce(t *testing.T) {
 	}
 }
 
+// onceRead is a store that runs fn after the first flow read by its state,
+// between a callback's read of its flow and its exchange.
+type onceRead struct {
+	store.Store
+	fn func()
+}
+
+func (s *onceRead) Flows() store.Flows { return onceReadFlows{s.Store.Flows(), s} }
+
+type onceReadFlows struct {
+	store.Flows
+	s *onceRead
+}
+
+func (f onceReadFlows) ByState(ctx context.Context, h []byte) (store.Flow, error) {
+	got, err := f.Flows.ByState(ctx, h)
+	if fn := f.s.fn; fn != nil {
+		f.s.fn = nil
+		fn()
+	}
+	return got, err
+}
+
+// A browser that sends one callback twice signs in: the request whose code
+// was already used leaves the flow the other one answered, and its finish
+// code connects.
+func TestACallbackSentTwiceConnects(t *testing.T) {
+	r := newRig(t)
+	c, address, _ := r.pending("alice", "issued", nil)
+	q := browser(t, address)
+	var first url.Values
+	r.s.Store = &onceRead{r.st, func() { first = r.callback(q) }}
+	if second := r.callback(q); second.Get("error") != "sign_in_failed" || first.Get("code") == "" {
+		t.Fatalf("the two callbacks: %v and %v", first, second)
+	}
+	if strings.Contains(r.logs.String(), "a sign-in ended") {
+		t.Fatalf("a sign-in that goes on is logged as ended: %s", r.logs)
+	}
+	if err := r.s.Confirm(context.Background(), r.state(c), first.Get("code")); err != nil {
+		t.Fatalf("the confirm: %v", err)
+	}
+	if got := r.state(c); got.State != store.StateConnected {
+		t.Fatalf("the connection is %s", got.State)
+	}
+}
+
 // The confirm connects once with the right code in time; a wrong code
 // ends the flow, a late one and no flow are 410, no callback yet is 409.
 func TestTheConfirm(t *testing.T) {

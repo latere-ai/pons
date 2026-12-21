@@ -146,8 +146,8 @@ func (x flows) Answer(ctx context.Context, f store.Flow) error {
 	return x.s.one(ctx, func(v *view) error { return v.Flows().Answer(ctx, f) })
 }
 
-func (x flows) End(ctx context.Context, id string, at time.Time) error {
-	return x.s.one(ctx, func(v *view) error { return v.Flows().End(ctx, id, at) })
+func (x flows) End(ctx context.Context, id string, from store.FlowStatus, at time.Time) error {
+	return x.s.one(ctx, func(v *view) error { return v.Flows().End(ctx, id, from, at) })
 }
 
 func (x flows) Get(ctx context.Context, connectionID string) (out store.Flow, err error) {

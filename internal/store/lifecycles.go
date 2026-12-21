@@ -49,6 +49,15 @@ func CheckMove(from, to State) error {
 	return nil
 }
 
+// CheckEnd reports whether a flow may be ended from a state, as an error
+// wrapping ErrIllegalMove when it may not.
+func CheckEnd(from FlowStatus) error {
+	if FlowTable.Check(from, FlowEnded) != nil {
+		return fmt.Errorf("%w: a flow does not end from %s", ErrIllegalMove, from)
+	}
+	return nil
+}
+
 // CheckStart reports whether a connection may be created in state s, as an
 // error wrapping ErrIllegalMove when it may not.
 func CheckStart(s State) error {
@@ -86,8 +95,8 @@ const (
 
 // FlowTable is the lifecycle of a flow (specs/007-sign-in.md). Flows.Put
 // starts a flow open, Flows.Answer takes an open flow to answered, and
-// Flows.End takes an open or an answered flow to ended. Each matches only the
-// states the table lists before its target, so a flow another request
+// Flows.End takes a flow from the state its caller read, open or answered, to
+// ended. Each matches only its source states, so a flow another request
 // already answered, ended or replaced is left as it is.
 //
 // A flow's time is a clock overlay, as a key's expiry is: a flow past its

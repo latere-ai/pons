@@ -719,12 +719,15 @@ func (x viewFlows) Answer(_ context.Context, f store.Flow) error {
 	return nil
 }
 
-func (x viewFlows) End(_ context.Context, id string, at time.Time) error {
+func (x viewFlows) End(_ context.Context, id string, from store.FlowStatus, at time.Time) error {
+	if err := store.CheckEnd(from); err != nil {
+		return err
+	}
 	held, ok := x.flowByID(id)
 	if !ok {
 		return store.ErrNotFound
 	}
-	if !slices.Contains(store.FlowTable.Sources(store.FlowEnded), store.FlowStatusOf(held)) {
+	if store.FlowStatusOf(held) != from {
 		return store.ErrStateMoved
 	}
 	held = cloneFlow(held)

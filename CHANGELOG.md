@@ -32,6 +32,9 @@ here is refused before it is pushed.
   the connector as it had read it, so a connector that another person turned
   off, or a tool they hid, in the same moment came back. An edit now changes
   only what it names.
+- **A callback that a browser sends twice no longer undoes the sign-in.** The
+  second one, whose code was already used, ended the sign-in that the first
+  had completed, and the confirm answered `410 flow_expired`.
 
 ## v0.8.1 - 2026-12-11
 

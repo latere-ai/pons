@@ -115,12 +115,14 @@ func back(f store.Flow, member, value string) string {
 
 // end ends a flow: its time is set to now, so the next sweep takes it as a
 // flow that ran out, and no callback or confirm matches it again. A flow
-// that already ended, or that a newer one replaced, is left as it is.
+// that another request answered or ended since f was read, or that a newer
+// one replaced, is left as it is.
 func (s *Signin) end(ctx context.Context, f store.Flow, outcome string) {
-	err := s.Store.Flows().End(ctx, f.ID, s.now())
+	err := s.Store.Flows().End(ctx, f.ID, store.FlowStatusOf(f), s.now())
 	switch {
 	case errors.Is(err, statemachine.ErrIllegalTransition), errors.Is(err, store.ErrNotFound):
 		s.log().InfoContext(ctx, "a flow had already left its state", "flow", f.ID)
+		return
 	case err != nil:
 		s.log().WarnContext(ctx, "an ended flow was not written; it runs out by its time", "flow", f.ID, "error", err.Error())
 	}

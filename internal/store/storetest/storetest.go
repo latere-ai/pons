@@ -1153,7 +1153,7 @@ func FlowLifecycle(t *testing.T, st store.Store, now func() time.Time) {
 			case store.FlowAnswered:
 				ok(t, fs.Answer(ctx, answered(t, s, f, now())))
 			case store.FlowEnded:
-				ok(t, fs.End(ctx, f.ID, now()))
+				ok(t, fs.End(ctx, f.ID, store.FlowOpen, now()))
 			case store.FlowOpen:
 				// Put left it open.
 			}
@@ -1168,7 +1168,7 @@ func FlowLifecycle(t *testing.T, st store.Store, now func() time.Time) {
 			case store.FlowAnswered:
 				return fs.Answer(ctx, answered(t, s, f, now()))
 			case store.FlowEnded:
-				return fs.End(ctx, f.ID, now())
+				return fs.End(ctx, f.ID, store.FlowStatusOf(f), now())
 			case store.FlowOpen:
 				// No writer takes a flow back to open.
 			}
@@ -1241,6 +1241,11 @@ func testFlows(t *testing.T, e env) {
 	// answered by the callback of the one before it.
 	is(t, fs.Answer(ctx, afterCallback), store.ErrStateMoved)
 	is(t, fs.Answer(ctx, f), store.ErrNotFound)
+	// A flow answered since it was read is not ended by who read it open.
+	is(t, fs.End(ctx, replaced.ID, store.FlowOpen, now), store.ErrStateMoved)
+	got, err = fs.Get(ctx, c.ID)
+	ok(t, err)
+	failIf(t, !sameFlow(got, afterCallback), "the answered flow after a late end %+v", got)
 	// A flow that is not open is not started.
 	is(t, fs.Put(ctx, afterCallback), store.ErrIllegalMove)
 	other := Connection("alice", "other", store.StatePending)
