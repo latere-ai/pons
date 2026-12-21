@@ -91,7 +91,12 @@ func (s *Server) connectBySignIn(w http.ResponseWriter, r *http.Request, c acces
 		return s.writeStarted(w, r, made, address, http.StatusCreated)
 	}
 	stored, err := s.Store.Connections().Get(ctx, made)
-	if err != nil {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		// The sign-in the key's first request started ran out, and the
+		// sweep removed its connection.
+		return apierr.Fail(apierr.CodeConnectionNotFound, "")
+	case err != nil:
 		return apierr.Internal(err)
 	}
 	if stored.State != store.StatePending {

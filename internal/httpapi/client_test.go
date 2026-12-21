@@ -6,8 +6,11 @@ package httpapi
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"latere.ai/x/pons/catalog"
+	"latere.ai/x/pons/internal/apierr"
+	"latere.ai/x/pons/internal/signin"
 )
 
 // GET /client serves the document with its own address as client_id, one
@@ -122,6 +125,24 @@ func TestSignInRoutesRefuse(t *testing.T) {
 	again := h.do(http.MethodPost, "/v1/connections", "bob", map[string]any{"connector": "code", "return_to": "https://app.example.com/done"}, "Idempotency-Key", "k")
 	if again.status != http.StatusCreated || again.json(t)["id"] != id {
 		t.Fatalf("a repeat after the confirm: %d %s", again.status, again.body)
+	}
+}
+
+// A repeat of a connect whose sign-in ran out, and whose connection the sweep
+// removed, answers that the connection is not there.
+func TestARepeatOfAConnectThatRanOut(t *testing.T) {
+	h := newHarness(t)
+	body := map[string]any{"connector": "code", "return_to": "https://app.example.com/done"}
+	if a := h.do(http.MethodPost, "/v1/connections", "alice", body, "Idempotency-Key", "k"); a.status != http.StatusCreated {
+		t.Fatalf("the connect: %d %s", a.status, a.body)
+	}
+	h.srv.Signin.Now = func() time.Time { return time.Now().Add(signin.FlowTime + time.Minute) }
+	if n, err := h.srv.Signin.Sweep(t.Context()); n != 1 || err != nil {
+		t.Fatalf("the sweep took %d: %v", n, err)
+	}
+	h.srv.Signin.Now = nil
+	if a := h.do(http.MethodPost, "/v1/connections", "alice", body, "Idempotency-Key", "k"); a.status != http.StatusNotFound || a.code() != apierr.CodeConnectionNotFound {
+		t.Fatalf("the repeat: %d %s", a.status, a.body)
 	}
 }
 

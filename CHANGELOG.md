@@ -35,6 +35,9 @@ here is refused before it is pushed.
 - **A callback that a browser sends twice no longer undoes the sign-in.** The
   second one, whose code was already used, ended the sign-in that the first
   had completed, and the confirm answered `410 flow_expired`.
+- **Repeating a connect whose sign-in ran out answers `404
+  connection_not_found`.** With the same `Idempotency-Key` it answered `500
+  internal` for the rest of the day.
 
 ## v0.8.1 - 2026-12-11
 
