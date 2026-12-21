@@ -12,6 +12,12 @@ here is refused before it is pushed.
   person their connection.** The new tokens are stored whether or not the
   caller waits for its answer, and a refresh that fails lets the next call
   refresh at once instead of after 30 seconds.
+- **A new key stays in use when the old one is refused late.** A call that
+  was on its way with the old key, and was refused, could mark the
+  connection as needing a new key right after a person had given one. The
+  connection now stays connected, and that call answers `502
+  connector_unavailable` with the reason `credential_replaced` and can be
+  sent again.
 
 ## v0.8.1 - 2026-12-11
 

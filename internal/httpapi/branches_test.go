@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"latere.ai/x/pons/internal/apierr"
-
+	"latere.ai/x/pons/authorizer"
 	"latere.ai/x/pons/internal/access"
+	"latere.ai/x/pons/internal/apierr"
 	"latere.ai/x/pons/internal/id"
 	"latere.ai/x/pons/internal/store"
 	"latere.ai/x/pons/internal/store/memory"
@@ -447,6 +447,24 @@ func TestReplacingACredential(t *testing.T) {
 	if code.status != http.StatusCreated || !strings.HasPrefix(started["authorization_url"].(string), "https://code.example.com/authorize?") ||
 		started["connection"].(map[string]any)["state"] != "pending" {
 		t.Fatalf("an oauth connect: %d %s", code.status, code.body)
+	}
+}
+
+// A call refused with the old key while a new one is on its way moves the
+// connection to needs_reconnect, and the new key brings it back.
+func TestANewKeyConnectsAConnectionRefusedMeanwhile(t *testing.T) {
+	h := newHarness(t)
+	id := idOf(t, h.connect("alice", "search", "", "a-key-0000005"))
+	h.during(authorizer.ActionConnectionCreate, nil, func() {
+		if err := h.store.Connections().Move(t.Context(), id, store.StateConnected, store.StateNeedsReconnect, store.ReasonCredentialRefused); err != nil {
+			t.Error(err)
+		}
+	})
+	if a := h.do(http.MethodPut, "/v1/connections/"+id+"/credential", "alice", map[string]any{"credential": map[string]any{"value": "a-key-0000006"}}); a.status != http.StatusNoContent {
+		t.Fatalf("a new key: %d %s", a.status, a.body)
+	}
+	if got := h.do(http.MethodGet, "/v1/connections/"+id, "alice", nil).json(t); got["state"] != "connected" || got["reason"] != nil {
+		t.Fatalf("the connection with its new key: %v %v", got["state"], got["reason"])
 	}
 }
 

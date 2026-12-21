@@ -567,8 +567,8 @@ func StateMachine(t *testing.T, st store.Store) {
 	is(t, cs.Move(ctx, c.ID, store.StatePending, store.StateConnected, ""), store.ErrStateMoved)
 	is(t, cs.Move(ctx, id.New(id.Connection), store.StatePending, store.StateConnected, ""), store.ErrNotFound)
 
-	// The reason: set by a refusal, kept through a reconnect, cleared by a
-	// confirm.
+	// The reason: set by a move, kept through a reconnect, set by a refusal,
+	// cleared by a confirm.
 	reason := func(want string) {
 		t.Helper()
 		got, err := cs.Get(ctx, c.ID)
@@ -579,23 +579,36 @@ func StateMachine(t *testing.T, st store.Store) {
 	reason(store.ReasonRefreshRefused)
 	ok(t, cs.Move(ctx, c.ID, store.StateNeedsReconnect, store.StatePending, ""))
 	reason(store.ReasonRefreshRefused)
-	ok(t, cs.Refuse(ctx, c.ID, ""))
-	reason(store.ReasonRefreshRefused)
-	ok(t, cs.Refuse(ctx, c.ID, store.ReasonRevoked))
+	version := credentialed(t, st, c)
+	_, err := cs.Refuse(ctx, c.ID, version, store.ReasonRevoked)
+	ok(t, err)
 	reason(store.ReasonRevoked)
 	ok(t, cs.Move(ctx, c.ID, store.StatePending, store.StateConnected, store.ReasonRevoked))
 	reason("")
 
-	// A refusal is made on a pending connection and no other, and leaves its
-	// state as it is.
-	for _, from := range []store.State{store.StateConnected, store.StateNeedsReconnect} {
+	// A refusal of the credential held moves a connected connection and
+	// keeps every other state; one of an earlier credential writes nothing.
+	for _, from := range store.ConnectionTable.States() {
 		x := in(from)
-		is(t, cs.Refuse(ctx, x.ID, store.ReasonRevoked), store.ErrStateMoved)
+		_, err := cs.Refuse(ctx, x.ID, 1, store.ReasonRevoked)
+		is(t, err, store.ErrNotFound)
+		first := credentialed(t, st, x)
+		held := credentialed(t, st, x)
+		before, err := cs.Get(ctx, x.ID)
+		ok(t, err)
+		_, err = cs.Refuse(ctx, x.ID, first, store.ReasonRefreshRefused)
+		is(t, err, store.ErrVersionMoved)
 		got, err := cs.Get(ctx, x.ID)
 		ok(t, err)
-		failIf(t, got.State != from, "a refusal moved %s to %s", from, got.State)
+		failIf(t, got.State != from || got.Reason != before.Reason, "a late refusal left %s as %s %q", from, got.State, got.Reason)
+		state, err := cs.Refuse(ctx, x.ID, held, store.ReasonRefreshRefused)
+		ok(t, err)
+		got, err = cs.Get(ctx, x.ID)
+		ok(t, err)
+		failIf(t, state != store.AfterRefusal(from) || got.State != state || got.Reason != store.ReasonRefreshRefused,
+			"a refusal answered %s and left %s as %s %q", state, from, got.State, got.Reason)
 	}
-	is(t, cs.Refuse(ctx, id.New(id.Connection), store.ReasonRevoked), store.ErrNotFound)
+	refusalRace(t, st)
 
 	// Of 8 movers from one state, one wins.
 	errs := race(8, func(int) error {
@@ -612,6 +625,49 @@ func StateMachine(t *testing.T, st store.Store) {
 	}
 	failIf(t, won != 1, "%d movers from one state won", won)
 	deletePending(t, st)
+}
+
+// credentialed writes a credential of a connection and answers its version.
+func credentialed(t testing.TB, st store.Store, c store.Connection) int64 {
+	t.Helper()
+	version, err := st.Credentials().Put(context.Background(), c.ID, Credential(t, Sealer(t, 1), c, store.Secrets{AccessToken: "token-" + c.ID}))
+	ok(t, err)
+	return version
+}
+
+// refusalRace holds a refusal of a key against the write of the key that
+// replaces it, which connects a connection that needs one: in either order
+// the connection ends connected with the new key.
+func refusalRace(t *testing.T, st store.Store) {
+	ctx := context.Background()
+	s := Sealer(t, 1)
+	for range 20 {
+		c := Connection("owner", "k-"+id.New(id.Connection)[4:], store.StateConnected)
+		Create(t, st, c)
+		old := credentialed(t, st, c)
+		key := Credential(t, s, c, store.Secrets{AccessToken: "newer-" + c.ID})
+		errs := race(2, func(i int) error {
+			if i == 0 {
+				_, err := st.Connections().Refuse(ctx, c.ID, old, store.ReasonCredentialRefused)
+				return err
+			}
+			return st.Tx(ctx, func(tx store.Tx) error {
+				if _, err := tx.Credentials().Put(ctx, c.ID, key); err != nil {
+					return err
+				}
+				now, err := tx.Connections().Get(ctx, c.ID)
+				if err != nil || now.State != store.StateNeedsReconnect {
+					return err
+				}
+				return tx.Connections().Move(ctx, c.ID, store.StateNeedsReconnect, store.StateConnected, "")
+			})
+		})
+		ok(t, errs[1])
+		failIf(t, errs[0] != nil && !errors.Is(errs[0], store.ErrVersionMoved), "a refusal beside a new key: %v", errs[0])
+		got, err := st.Connections().Get(ctx, c.ID)
+		ok(t, err)
+		failIf(t, got.State != store.StateConnected || got.Reason != "", "refused %v, the connection with its new key is %s %q", errs[0], got.State, got.Reason)
+	}
 }
 
 // deletePending holds DeletePending to the connections that never connected:

@@ -230,7 +230,7 @@ func (c *Carrier) forwardMCP(w http.ResponseWriter, r *http.Request, call *call,
 			if o.Connection.Auth == catalog.AuthClientCredentials {
 				reason = store.ReasonCredentialRefused
 			}
-			return signin.Refused(ctx, c.Store, o.Connection, reason)
+			return signin.Refused(ctx, c.Store, retry, reason)
 		}
 	}
 	defer closeBody(resp)

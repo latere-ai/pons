@@ -441,9 +441,11 @@ func TestSweep(t *testing.T) {
 	}
 	refused := r.signIn("dave", "code")
 	_, f, _ = r.s.Begin(refused, plan, "https://app.example.com/back")
-	if r.st.Flows().Put(ctx, f) != nil || r.st.Connections().Move(ctx, refused.ID, store.StateConnected, store.StatePending, "") != nil ||
-		r.st.Connections().Refuse(ctx, refused.ID, store.ReasonRevoked) != nil {
+	if r.st.Flows().Put(ctx, f) != nil || r.st.Connections().Move(ctx, refused.ID, store.StateConnected, store.StatePending, "") != nil {
 		t.Fatal("setting up a refused reconnect")
+	}
+	if _, err := r.st.Connections().Refuse(ctx, refused.ID, 1, store.ReasonRevoked); err != nil {
+		t.Fatal(err)
 	}
 	revoked := len(r.auth.Revoked())
 	r.clock.add(FlowTime + time.Second)

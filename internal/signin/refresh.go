@@ -51,7 +51,7 @@ func (s *Signin) Fresh(ctx context.Context, o Opened) (Opened, error) {
 // the endpoint answered is always written.
 func (s *Signin) Refresh(ctx context.Context, o Opened) (Opened, error) {
 	if o.Secrets.RefreshToken == "" {
-		return o, Refused(ctx, s.Store, o.Connection, store.ReasonRevoked)
+		return o, Refused(ctx, s.Store, o, store.ReasonRevoked)
 	}
 	creds := s.Store.Credentials()
 	claimed, version, err := creds.ClaimRefresh(ctx, o.Connection.ID, refreshLease)
@@ -83,7 +83,7 @@ func (s *Signin) Refresh(ctx context.Context, o Opened) (Opened, error) {
 	switch {
 	case isCode(err, errInvalidGrant):
 		s.log().InfoContext(ctx, "a refresh was refused", "connection", o.Connection.ID, "outcome", "refused")
-		return fail(Refused(held, s.Store, o.Connection, store.ReasonRefreshRefused))
+		return fail(Refused(held, s.Store, o, store.ReasonRefreshRefused))
 	case err != nil:
 		s.log().WarnContext(ctx, "a refresh failed", "connection", o.Connection.ID, "reason", reasonOf(err))
 		return fail(unavailable("refresh_failed"))

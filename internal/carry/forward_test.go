@@ -17,6 +17,7 @@ import (
 
 	"latere.ai/x/pons/authorizer"
 	"latere.ai/x/pons/catalog"
+	"latere.ai/x/pons/internal/apierr"
 	"latere.ai/x/pons/internal/store"
 	"latere.ai/x/pons/test/stubs"
 )
@@ -429,6 +430,31 @@ func TestARefusedForwardedRequest(t *testing.T) {
 	r.api.Refuse("")
 	if a := r.send(http.MethodGet, address(open, "http")+"/user", "dave", nil); a.status != http.StatusUnauthorized || a.header.Get("WWW-Authenticate") != "" {
 		t.Fatalf("a connector with no credential: %d %v", a.status, a.header)
+	}
+}
+
+// A key replaced while a call with the old one is in flight is not blamed for
+// the old one's refusal: the connection stays connected, the call is told to
+// try again, and the next one uses the new key.
+func TestARefusalOfAReplacedKeyMovesNothing(t *testing.T) {
+	r := newRig(t, false)
+	c := r.keyed()
+	r.api.Refuse("Bearer the-key-of-alice-0001")
+	r.api.Slow(100 * time.Millisecond)
+	late := make(chan answer, 1)
+	go func() { late <- r.send(http.MethodGet, address(c, "http")+"/user", "alice", nil) }()
+	for len(r.api.Requests()) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	r.put(c, store.Secrets{Value: "the-key-of-alice-0002"}, store.Meta{Header: "Authorization", Format: "Bearer {value}"})
+	if a := <-late; a.status != http.StatusBadGateway || a.code() != apierr.CodeConnectorUnavailable || a.detail("reason") != "credential_replaced" {
+		t.Fatalf("a call whose key was replaced: %d %s", a.status, a.body)
+	}
+	if row, err := r.st.Connections().Get(t.Context(), c.ID); err != nil || row.State != store.StateConnected || row.Reason != "" {
+		t.Fatalf("the connection %+v %v", row, err)
+	}
+	if a := r.send(http.MethodGet, address(c, "http")+"/user", "alice", nil); a.status != http.StatusOK {
+		t.Fatalf("a call with the new key: %d %s", a.status, a.body)
 	}
 }
 

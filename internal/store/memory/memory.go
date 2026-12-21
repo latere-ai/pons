@@ -429,14 +429,20 @@ func (x viewConnections) Move(_ context.Context, id string, from, to store.State
 	})
 }
 
-func (x viewConnections) Refuse(_ context.Context, id, reason string) error {
-	return x.change(id, func(c *store.Connection) error {
-		if c.State != store.StatePending {
-			return store.ErrStateMoved
-		}
-		c.Reason = store.NextRefusedReason(c.Reason, reason)
+func (x viewConnections) Refuse(_ context.Context, id string, version int64, reason string) (state store.State, err error) {
+	held, ok := x.v.d.credentials[id]
+	if !ok {
+		return "", store.ErrNotFound
+	}
+	if held.version != version {
+		return "", store.ErrVersionMoved
+	}
+	err = x.change(id, func(c *store.Connection) error {
+		c.State, c.Reason = store.AfterRefusal(c.State), reason
+		state = c.State
 		return nil
 	})
+	return state, err
 }
 
 func (x viewConnections) Describe(_ context.Context, id string, a store.Account) error {

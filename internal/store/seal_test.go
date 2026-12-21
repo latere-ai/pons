@@ -271,11 +271,11 @@ func TestNextReason(t *testing.T) {
 			t.Errorf("to %s from %q given %q: %q, want %q", c.to, c.current, c.given, got, c.want)
 		}
 	}
-	if got := store.NextRefusedReason("old", "refresh_refused"); got != "refresh_refused" {
-		t.Errorf("a refusal with a reason: %q", got)
-	}
-	if got := store.NextRefusedReason("old", ""); got != "old" {
-		t.Errorf("a refusal with none: %q", got)
+	for _, from := range store.ConnectionTable.States() {
+		to := store.AfterRefusal(from)
+		if to == store.StateConnected || (to != from && store.CheckMove(from, to) != nil) {
+			t.Errorf("a refusal leaves a connection %s that was %s", to, from)
+		}
 	}
 	if (store.Page{}).Size() != store.DefaultLimit || (store.Page{Limit: 1000}).Size() != store.MaxLimit || (store.Page{Limit: 7}).Size() != 7 {
 		t.Fatal("a page's size")

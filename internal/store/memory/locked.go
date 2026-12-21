@@ -60,8 +60,9 @@ func (x connections) Move(ctx context.Context, id string, from, to store.State, 
 	return x.s.one(ctx, func(v *view) error { return v.Connections().Move(ctx, id, from, to, reason) })
 }
 
-func (x connections) Refuse(ctx context.Context, id, reason string) error {
-	return x.s.one(ctx, func(v *view) error { return v.Connections().Refuse(ctx, id, reason) })
+func (x connections) Refuse(ctx context.Context, id string, version int64, reason string) (state store.State, err error) {
+	err = x.s.one(ctx, func(v *view) error { state, err = v.Connections().Refuse(ctx, id, version, reason); return err })
+	return state, err
 }
 
 func (x connections) DeletePending(ctx context.Context, id string) error {

@@ -210,11 +210,13 @@ type Connections interface {
 	// none is given; a move to StateConnected clears it; any other keeps
 	// it.
 	Move(ctx context.Context, id string, from, to State, reason string) error
-	// Refuse records the reason a pending connection's old credential was
-	// refused, keeping the current reason when none is given, and leaves
-	// the state as it is: ErrStateMoved when the connection is not
-	// pending, ErrNotFound.
-	Refuse(ctx context.Context, id, reason string) error
+	// Refuse records that the other service refused the connection's
+	// credential of a version, with the reason, and answers the state it
+	// leaves the connection in: AfterRefusal of the one it was in. The
+	// version is held from its check to the write, so the refusal of a
+	// credential that a newer one replaced changes nothing:
+	// ErrVersionMoved. ErrNotFound for a connection with no credential.
+	Refuse(ctx context.Context, id string, version int64, reason string) (State, error)
 	// Describe writes the account, the scopes and the expiry.
 	Describe(ctx context.Context, id string, a Account) error
 	// Touch writes last_used_at only when it is empty or more than a

@@ -396,7 +396,9 @@ moves the connection to `needs_reconnect` too. The request that met the
 refusal and every later one answer `409 connection_not_connected` until
 the person reconnects or gives a new key. A renewal that fails another
 way, such as a token endpoint that does not answer, moves nothing and
-answers `502 connector_unavailable`.
+answers `502 connector_unavailable`. So does a refusal of a credential
+that a new one replaced while the request was on its way, with
+`details.reason` `credential_replaced`: send the request again.
 
 **From a browser.** A request to any address carrying an `Origin` header
 is refused with `403 forbidden` unless that origin is the origin of an

@@ -75,7 +75,7 @@ func (c *Carrier) Tools(ctx context.Context, row store.Connection) ([]Tool, erro
 			if o.Connection.Auth == catalog.AuthClientCredentials {
 				reason = store.ReasonCredentialRefused
 			}
-			return nil, signin.Refused(ctx, c.Store, o.Connection, reason)
+			return nil, signin.Refused(ctx, c.Store, retry, reason)
 		}
 	}
 	if status/100 != 2 {

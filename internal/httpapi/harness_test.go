@@ -180,6 +180,24 @@ func (r *recorder) set(decide func(access.Caller, access.Question) (access.Decis
 	r.mu.Unlock()
 }
 
+// during runs fn the first time the authorizer is asked action, between a
+// route's read of its row and its write, and decides by decide, or by the
+// owner policy when it is nil.
+func (h *harness) during(action string, decide func(access.Caller, access.Question) (access.Decision, error), fn func()) {
+	if decide == nil {
+		decide = func(c access.Caller, q access.Question) (access.Decision, error) {
+			return access.NewAuthorizer(access.OwnerPolicy{}).Authorize(context.Background(), c, q)
+		}
+	}
+	var once sync.Once
+	h.authz.set(func(c access.Caller, q access.Question) (access.Decision, error) {
+		if string(q.Action) == action {
+			once.Do(fn)
+		}
+		return decide(c, q)
+	})
+}
+
 // harness is one API over a store.
 type harness struct {
 	t     testing.TB

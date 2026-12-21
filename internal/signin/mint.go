@@ -34,7 +34,7 @@ func (s *Signin) Mint(ctx context.Context, o Opened, renew bool) (string, error)
 	a, err := s.clientGrant(ctx, o.Meta, o.Connector.Ports(), o.Secrets.ClientSecret)
 	switch {
 	case isCode(err, errInvalidClient):
-		return "", Refused(ctx, s.Store, o.Connection, store.ReasonCredentialRefused)
+		return "", Refused(ctx, s.Store, o, store.ReasonCredentialRefused)
 	case err != nil:
 		s.log().WarnContext(ctx, "a token was not minted", "connection", o.Connection.ID, "reason", reasonOf(err))
 		return "", unavailable("mint_failed")

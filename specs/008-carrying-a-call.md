@@ -245,6 +245,11 @@ A connection in `pending` for a reconnect is not moved by a refusal: it
 keeps its state and takes the reason, so its confirm still applies, and
 it answers `409` from then on ([[002-objects]]).
 
+A refusal counts against the credential the request carried and no
+other. When a confirm or a new key replaced it meanwhile, nothing moves,
+and the call answers `502 connector_unavailable`, retryable, with
+`details.reason` `credential_replaced`.
+
 The attempt can always be made again: a `POST` body is held in memory,
 and a `GET` or `DELETE` has none. A refresh refused with `invalid_grant`
 is `409` with reason `refresh_refused`, and any other refresh failure

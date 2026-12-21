@@ -22,8 +22,6 @@ import (
 	"sync"
 	"time"
 
-	"latere.ai/x/pkg/statemachine"
-
 	"latere.ai/x/pons/catalog"
 	"latere.ai/x/pons/internal/apierr"
 	"latere.ai/x/pons/internal/dial"
@@ -209,28 +207,24 @@ func notConnected(state store.State, reason string) *apierr.Error {
 	return &apierr.Error{Code: apierr.CodeConnectionNotConnected, Reason: reason, Extra: map[string]any{"state": string(state)}}
 }
 
-// Refused moves a connection whose credential the other service refused:
-// to needs_reconnect with the reason, or, for one pending for a reconnect,
-// keeping its state and taking the reason so its confirm still applies. It
-// answers the 409 the call gives, with the state the connection is in.
-func Refused(ctx context.Context, st store.Store, c store.Connection, reason string) error {
-	to := store.StateNeedsReconnect
-	var err error
-	if c.State == store.StatePending {
-		// A pending connection keeps its state and takes the reason.
-		to = store.StatePending
-		err = st.Connections().Refuse(ctx, c.ID, reason)
-	} else {
-		err = st.Connections().Move(ctx, c.ID, c.State, to, reason)
-	}
+// Refused records that the other service refused an opened credential: its
+// connection moves to needs_reconnect with the reason, or, when it is pending
+// for a reconnect, keeps its state and takes the reason so its confirm still
+// applies. It answers the 409 the call gives, with the state the connection
+// is in. A credential that a newer one replaced while the call was on its way
+// moves nothing, and the call answers a 502 that says to try again.
+func Refused(ctx context.Context, st store.Store, o Opened, reason string) error {
+	state, err := st.Connections().Refuse(ctx, o.Connection.ID, o.Version, reason)
 	switch {
-	case errors.Is(err, statemachine.ErrIllegalTransition), errors.Is(err, store.ErrNotFound):
-		// Another request moved it first, or it was never usable from its
-		// state: the refusal stands either way.
+	case errors.Is(err, store.ErrVersionMoved):
+		return unavailable("credential_replaced")
+	case errors.Is(err, store.ErrNotFound):
+		// The connection was deleted meanwhile: the refusal stands.
+		return notConnected(store.StateNeedsReconnect, reason)
 	case err != nil:
 		return apierr.Internal(err)
 	}
-	return notConnected(to, reason)
+	return notConnected(state, reason)
 }
 
 // mints are the tokens minted for client_credentials connections in this

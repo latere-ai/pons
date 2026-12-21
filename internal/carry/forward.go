@@ -92,7 +92,7 @@ func (c *Carrier) forward(w http.ResponseWriter, r *http.Request, call *call, o 
 				if o.Connection.Auth == catalog.AuthClientCredentials {
 					reason = store.ReasonCredentialRefused
 				}
-				return signin.Refused(ctx, c.Store, o.Connection, reason)
+				return signin.Refused(ctx, c.Store, retry, reason)
 			}
 		}
 	}
@@ -177,7 +177,7 @@ func (c *Carrier) refused(ctx context.Context, call *call, o signin.Opened, hasB
 	switch o.Connection.Auth {
 	case catalog.AuthToken:
 		call.outcome = OutcomeUpstreamRefused
-		return o, false, false, signin.Refused(ctx, c.Store, o.Connection, store.ReasonCredentialRefused)
+		return o, false, false, signin.Refused(ctx, c.Store, o, store.ReasonCredentialRefused)
 	case catalog.AuthClientCredentials:
 		if hasBody {
 			if _, err := c.Signin.Mint(ctx, o, true); err != nil {
@@ -190,7 +190,7 @@ func (c *Carrier) refused(ctx context.Context, call *call, o signin.Opened, hasB
 	}
 	if o.Secrets.RefreshToken == "" {
 		call.outcome = OutcomeUpstreamRefused
-		return o, false, false, signin.Refused(ctx, c.Store, o.Connection, store.ReasonRevoked)
+		return o, false, false, signin.Refused(ctx, c.Store, o, store.ReasonRevoked)
 	}
 	next, err := c.Signin.Refresh(ctx, o)
 	if err != nil {

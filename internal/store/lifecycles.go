@@ -25,12 +25,13 @@ import (
 // ConnectionTable is the lifecycle of a connection, held in
 // connections.state (specs/002-objects.md). The writers of its steps are
 // Connections.Move, which takes a connection along a step from the state the
-// caller names, and Connections.Create, which starts one in pending or
+// caller names, Connections.Refuse, which takes a connected one to
+// needs_reconnect, and Connections.Create, which starts one in pending or
 // connected. A connection that needs its sign-in again, and one whose key is
 // replaced, return to connected or to pending through Move.
 //
-// Refuse is not a step: a pending connection whose old credential was
-// refused keeps its state and takes a reason, so there is no step from
+// A refusal of a pending connection's old credential is not a step: the
+// connection keeps its state and takes a reason, so there is no step from
 // pending to pending.
 var ConnectionTable = statemachine.Must(statemachine.New("Connection", []State{StatePending, StateConnected}, map[State][]State{
 	StatePending:        {StateConnected, StateNeedsReconnect},

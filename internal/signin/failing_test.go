@@ -19,7 +19,8 @@ import (
 var errBroken = errors.New("an injected failure of the store")
 
 // broken is a store whose credentials fail at the method a test names, and
-// whose connections fail every move and description while moves is set.
+// whose connections fail every move, refusal and description while moves is
+// set.
 type broken struct {
 	store.Store
 	failAt string
@@ -93,6 +94,13 @@ func (c brokenConnections) Move(ctx context.Context, id string, from, to store.S
 	return c.Connections.Move(ctx, id, from, to, reason)
 }
 
+func (c brokenConnections) Refuse(ctx context.Context, id string, version int64, reason string) (store.State, error) {
+	if c.fail {
+		return "", errBroken
+	}
+	return c.Connections.Refuse(ctx, id, version, reason)
+}
+
 func (c brokenConnections) Describe(ctx context.Context, id string, a store.Account) error {
 	if c.fail {
 		return errBroken
@@ -135,10 +143,16 @@ func TestARefreshOverAFailingStore(t *testing.T) {
 	if _, err := r.s.reopen(ctx, o); apierr.Classify(err).Code != apierr.CodeInternal && !errors.Is(err, errBroken) {
 		t.Fatalf("a reopen over a failing store: %v", err)
 	}
-	// A move that fails is an internal error; the expiry of a refresh token
-	// that is not written is logged.
+	// A refusal that is not written is an internal error, and one of a
+	// connection deleted meanwhile stands; the expiry of a refresh token that
+	// is not written is logged.
+	gone := o
+	gone.Connection.ID = "con_deleted"
+	if err := Refused(ctx, r.st, gone, store.ReasonRevoked); apierr.Classify(err).Code != apierr.CodeConnectionNotConnected {
+		t.Fatalf("a refusal of a deleted connection: %v", err)
+	}
 	r.s.Store = &broken{Store: r.st, moves: true}
-	if err := Refused(ctx, r.s.Store, o.Connection, store.ReasonRevoked); apierr.Classify(err).Code != apierr.CodeInternal {
+	if err := Refused(ctx, r.s.Store, o, store.ReasonRevoked); apierr.Classify(err).Code != apierr.CodeInternal {
 		t.Fatalf("a move over a failing store: %v", err)
 	}
 	r.auth.Set(func(sw *stubs.AuthSwitches) { sw.GitHub = true })

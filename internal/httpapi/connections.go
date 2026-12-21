@@ -489,10 +489,13 @@ func (s *Server) replaceCredential(w http.ResponseWriter, r *http.Request, c acc
 		if _, err := tx.Credentials().Put(ctx, row.ID, sealed); err != nil {
 			return err
 		}
-		if row.State == store.StateNeedsReconnect {
-			return tx.Connections().Move(ctx, row.ID, store.StateNeedsReconnect, store.StateConnected, "")
+		// The state is read again under the new credential: a call with the
+		// old one may have been refused while the new one was tried.
+		now, err := tx.Connections().Get(ctx, row.ID)
+		if err != nil || now.State != store.StateNeedsReconnect {
+			return err
 		}
-		return nil
+		return tx.Connections().Move(ctx, row.ID, store.StateNeedsReconnect, store.StateConnected, "")
 	})
 	switch {
 	case errors.Is(err, store.ErrNotFound):

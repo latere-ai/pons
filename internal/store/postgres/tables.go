@@ -371,12 +371,30 @@ func (x connections) matched(ctx context.Context, id string, n int64, err error)
 	return store.ErrStateMoved
 }
 
-func (x connections) Refuse(ctx context.Context, id, reason string) error {
-	tag, err := x.v.q.Exec(ctx, `
-UPDATE connections SET reason = CASE WHEN $3 <> '' THEN $3 ELSE reason END,
-       updated_at = coalesce($4::timestamptz, now())
- WHERE id = $1 AND state = $2`, id, string(store.StatePending), reason, x.v.at())
-	return x.matched(ctx, id, tag.RowsAffected(), err)
+func (x connections) Refuse(ctx context.Context, id string, version int64, reason string) (state store.State, err error) {
+	err = x.v.atomic(ctx, func(q querier) error {
+		// The credential's row is locked first, as every write of a new
+		// credential locks it before the connection's. A new credential is
+		// then either committed, and this reads its version, or it waits,
+		// and its writer reads the state this leaves.
+		var held int64
+		if err := q.QueryRow(ctx, `SELECT version FROM credentials WHERE connection = $1 FOR UPDATE`, id).Scan(&held); err != nil {
+			return one(err)
+		}
+		if held != version {
+			return store.ErrVersionMoved
+		}
+		var from store.State
+		if err := q.QueryRow(ctx, `SELECT state FROM connections WHERE id = $1 FOR UPDATE`, id).Scan(&from); err != nil {
+			return one(err)
+		}
+		state = store.AfterRefusal(from)
+		_, err := q.Exec(ctx, `
+UPDATE connections SET state = $2, reason = $3, updated_at = coalesce($4::timestamptz, now()) WHERE id = $1`,
+			id, string(state), reason, x.v.at())
+		return err
+	})
+	return state, err
 }
 
 func (x connections) Describe(ctx context.Context, id string, a store.Account) error {

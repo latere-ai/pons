@@ -13,8 +13,8 @@ const TouchInterval = time.Minute
 // apply (specs/005-store-and-sealing.md). A move to StateConnected clears
 // it. A move to StateNeedsReconnect sets the reason given, and keeps the
 // current one when none is given, so a reconnect again keeps a reason it
-// had. Every other move keeps it. Connections.Refuse sets the reason of a
-// pending connection by NextRefusedReason.
+// had. Every other move keeps it. Connections.Refuse sets the reason it is
+// given.
 func NextReason(to State, current, given string) string {
 	switch {
 	case to == StateConnected:
@@ -25,11 +25,13 @@ func NextReason(to State, current, given string) string {
 	return current
 }
 
-// NextRefusedReason is a pending connection's reason after a refusal: the
-// one given, or the current one when none is given.
-func NextRefusedReason(current, given string) string {
-	if given != "" {
-		return given
+// AfterRefusal is a connection's state after the other service refused its
+// credential, the rule both adapters apply: a connected one needs its sign-in
+// or its key again, and any other keeps its state, so the confirm of one
+// pending for a reconnect still applies.
+func AfterRefusal(from State) State {
+	if from == StateConnected {
+		return StateNeedsReconnect
 	}
-	return current
+	return from
 }
