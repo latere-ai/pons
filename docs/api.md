@@ -51,8 +51,9 @@ now. The repeat is still rate limited and authorized, and a key or a
 client is tried against the service again. For a connection made by
 signing in that still waits for its sign-in, the repeat answers it with
 a new `authorization_url`, which replaces the first. When that sign-in
-ran out, or the connection was deleted, the repeat is `404
-connection_not_found`: connect again with a new key.
+ran out, or what the first request made was deleted, the repeat is `404
+connection_not_found` or `404 connector_not_found`: ask again with a new
+key.
 
 **Identifiers.** A connection's id starts with `con_`, and a connector a
 person added has an id that starts with `ctr_`. A catalog connector is

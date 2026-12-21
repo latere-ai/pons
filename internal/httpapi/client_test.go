@@ -146,6 +146,20 @@ func TestARepeatOfAConnectThatRanOut(t *testing.T) {
 	}
 }
 
+// A repeat of an add whose connector was deleted answers that the connector is
+// not there.
+func TestARepeatOfAnAddThatWasDeleted(t *testing.T) {
+	h := newHarness(t)
+	body := map[string]any{"name": "wiki", "title": "Wiki", "kind": "mcp", "url": addedURL, "auth": map[string]any{"type": "none"}}
+	ctr := idOf(t, h.do(http.MethodPost, "/v1/connectors", "alice", body, "Idempotency-Key", "k"))
+	if a := h.do(http.MethodDelete, "/v1/connectors/"+ctr, "alice", nil); a.status != http.StatusNoContent {
+		t.Fatalf("the delete: %d %s", a.status, a.body)
+	}
+	if a := h.do(http.MethodPost, "/v1/connectors", "alice", body, "Idempotency-Key", "k"); a.status != http.StatusNotFound || a.code() != apierr.CodeConnectorNotFound {
+		t.Fatalf("the repeat: %d %s", a.status, a.body)
+	}
+}
+
 // slicesDelete is the connectors without the one of a name.
 func slicesDelete(cs []catalog.Connector, name string) []catalog.Connector {
 	var out []catalog.Connector

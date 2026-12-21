@@ -37,7 +37,8 @@ here is refused before it is pushed.
   had completed, and the confirm answered `410 flow_expired`.
 - **Repeating a connect whose sign-in ran out answers `404
   connection_not_found`.** With the same `Idempotency-Key` it answered `500
-  internal` for the rest of the day.
+  internal` for the rest of the day. Repeating an add whose connector was
+  deleted answers `404 connector_not_found` in the same way.
 
 ## v0.8.1 - 2026-12-11
 

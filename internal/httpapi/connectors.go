@@ -319,7 +319,11 @@ func (s *Server) addConnector(w http.ResponseWriter, r *http.Request, c access.C
 		return err
 	}
 	stored, err := s.Store.Connectors().Get(r.Context(), replayed)
-	if err != nil {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		// The connector the key's first request added was deleted since.
+		return apierr.Fail(apierr.CodeConnectorNotFound, "")
+	case err != nil:
 		return apierr.Internal(err)
 	}
 	view, err := fromRow(stored)
