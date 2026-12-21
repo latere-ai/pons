@@ -365,7 +365,10 @@ released and the new token used.
 - **The caller that claims** asks the recorded token endpoint with
   `grant_type=refresh_token`, the refresh token, the client and the
   `resource`, with no database transaction open. The request has 15
-  seconds, half the lease, so no lease ends while it is in flight.
+  seconds, and the refresh 20 from its claim to its write, so no lease
+  ends while it is in flight. It runs to its end when the caller goes
+  away meanwhile: the endpoint may have spent the refresh token, so what
+  it answers is written.
 - **A caller that does not claim** waits up to 10 seconds for the
   version to change, reading it every 250 milliseconds, and then uses
   the new token. A wait that ends with no change fails that call with
@@ -376,6 +379,9 @@ released and the new token used.
 | new tokens | `CompleteRefresh` seals and writes them only while the version is still `fromVersion`, raises it and ends the claim. A rotated refresh token replaces the old one in that write; an answer with none keeps the old one. When the version moved, a confirm or a new key got there first: the new tokens are dropped and the stored credential is used |
 | `invalid_grant` | the connection moves to `needs_reconnect` with reason `refresh_refused`, or, when it is `pending` for a reconnect, keeps its state and takes the reason ([[002-objects]]); the claim is released, and the call answers `409 connection_not_connected` |
 | anything else: no answer, a timeout, a `5xx`, another error | `ReleaseRefresh`; the connection stays as it is, and that call fails with `502 connector_unavailable` |
+
+New tokens that cannot be sealed or written fail the call, and the
+claim is released.
 
 A token whose answer gave no lifetime is refreshed only when the
 connector refuses it. A credential with no refresh token is never

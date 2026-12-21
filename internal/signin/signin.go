@@ -43,8 +43,12 @@ const (
 	// RefreshAhead is how long before its expiry an access token is
 	// refreshed.
 	RefreshAhead = 60 * time.Second
-	// refreshLease is the lease a refresh claims, longer than its request.
+	// refreshLease is the lease a refresh claims, longer than refreshHold.
 	refreshLease = 30 * time.Second
+	// refreshHold bounds everything a refresh does under its claim: its
+	// request, and the store's reads and writes around it. A refresh still
+	// running at its end stops, and its claim lapses with the lease.
+	refreshHold = tokenTimeout + 5*time.Second
 	// refreshWait and refreshPoll are how long a caller that did not claim
 	// waits for the version to change, and how often it reads it.
 	refreshWait = 10 * time.Second

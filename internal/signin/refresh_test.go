@@ -156,6 +156,107 @@ func TestOneWriterRefreshes(t *testing.T) {
 	}
 }
 
+// leaves is a store whose caller goes away while a refresh writes the tokens
+// it was given.
+type leaves struct {
+	store.Store
+	leave context.CancelFunc
+}
+
+func (l leaves) Credentials() store.Credentials {
+	return leavesCredentials{Credentials: l.Store.Credentials(), leave: l.leave}
+}
+
+type leavesCredentials struct {
+	store.Credentials
+	leave context.CancelFunc
+}
+
+func (c leavesCredentials) CompleteRefresh(ctx context.Context, id string, from int64, sealed store.SealedCredential) error {
+	c.leave()
+	return c.Credentials.CompleteRefresh(ctx, id, from, sealed)
+}
+
+// sealless is a sealer that opens and cannot seal.
+type sealless struct{ store.Sealer }
+
+func (sealless) Seal([]byte, store.Binding) (store.Sealed, error) {
+	return store.Sealed{}, store.ErrNoSealingKey
+}
+
+// A refresh ends as its claim does, whoever asked for it: the caller that
+// goes away at the token endpoint, or while the answer is written, leaves the
+// rotated refresh token stored, and a refusal still moves the connection.
+func TestARefreshOutlivesItsCaller(t *testing.T) {
+	r := newRig(t)
+	stored := func(o Opened) {
+		t.Helper()
+		if got := r.open(o.Connection); got.Version != o.Version+1 || got.Secrets.RefreshToken == o.Secrets.RefreshToken {
+			t.Fatalf("the rotated refresh token was not stored: version %d, was %d", got.Version, o.Version)
+		}
+		if claimed, _, err := r.st.Credentials().ClaimRefresh(context.Background(), o.Connection.ID, time.Minute); err != nil || !claimed {
+			t.Fatalf("the refresh kept its claim: %v %v", claimed, err)
+		}
+	}
+
+	o := r.signedIn("alice", store.StateConnected, r.clock.now().Add(30*time.Second))
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	r.s.Store = leaves{Store: r.st, leave: leave}
+	if _, err := r.s.Fresh(ctx, o); err != nil {
+		t.Fatalf("a caller that left while the tokens were written: %v", err)
+	}
+	r.s.Store = r.st
+	stored(o)
+
+	r.auth.Set(func(sw *stubs.AuthSwitches) { sw.SlowToken = 100 * time.Millisecond })
+	o = r.signedIn("bob", store.StateConnected, r.clock.now().Add(30*time.Second))
+	short, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := r.s.Fresh(short, o); err != nil {
+		t.Fatalf("a caller that left at the token endpoint: %v", err)
+	}
+	stored(o)
+
+	r.auth.Set(func(sw *stubs.AuthSwitches) { sw.RefuseRefresh = true })
+	o = r.signedIn("carol", store.StateConnected, r.clock.now().Add(30*time.Second))
+	short, cancel = context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := r.s.Fresh(short, o); apierr.Classify(err).Reason != store.ReasonRefreshRefused {
+		t.Fatalf("a refused refresh whose caller left: %v", err)
+	}
+	if got := r.state(o.Connection); got.State != store.StateNeedsReconnect {
+		t.Fatalf("a refused refresh whose caller left the connection %s", got.State)
+	}
+}
+
+// A refresh that fails after its answer, at the seal or at the write, frees
+// its claim, so the next caller does not wait for the lease to end.
+func TestAFailedRefreshFreesItsClaim(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	freed := func(o Opened) {
+		t.Helper()
+		if claimed, _, err := r.st.Credentials().ClaimRefresh(ctx, o.Connection.ID, time.Minute); err != nil || !claimed {
+			t.Fatalf("a failed refresh kept its claim: %v %v", claimed, err)
+		}
+	}
+	o := r.signedIn("alice", store.StateConnected, r.clock.now().Add(time.Hour))
+	r.s.Sealer = sealless{r.sealer}
+	if _, err := r.s.Refresh(ctx, o); apierr.Classify(err).Code != apierr.CodeSealingUnavailable {
+		t.Fatalf("a refresh with no sealing key: %v", err)
+	}
+	r.s.Sealer = r.sealer
+	freed(o)
+	o = r.signedIn("bob", store.StateConnected, r.clock.now().Add(time.Hour))
+	r.s.Store = &broken{Store: r.st, failAt: "CompleteRefresh"}
+	if _, err := r.s.Refresh(ctx, o); apierr.Classify(err).Code != apierr.CodeInternal {
+		t.Fatalf("a refresh whose tokens were not written: %v", err)
+	}
+	r.s.Store = r.st
+	freed(o)
+}
+
 // A client_credentials token is minted once per process until 60 seconds
 // before its expiry, again after, anew when renewed, and appears in no
 // table; a refused client moves the connection.

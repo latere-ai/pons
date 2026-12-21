@@ -43,7 +43,12 @@ func (s *Signin) Fresh(ctx context.Context, o Opened) (Opened, error) {
 // lease asks the token endpoint with no transaction open; one that does not
 // waits for the version to move and uses the new credential. It answers the
 // credential to use. An invalid_grant moves the connection and answers its
-// 409; any other failure releases the claim, moves nothing and answers 502.
+// 409; any other failure moves nothing and answers 502. Every failure
+// releases the claim.
+//
+// The other service may spend the refresh token at the request, so a refresh
+// that claimed runs to its end whether or not its caller waits for it: what
+// the endpoint answered is always written.
 func (s *Signin) Refresh(ctx context.Context, o Opened) (Opened, error) {
 	if o.Secrets.RefreshToken == "" {
 		return o, Refused(ctx, s.Store, o.Connection, store.ReasonRevoked)
@@ -53,29 +58,35 @@ func (s *Signin) Refresh(ctx context.Context, o Opened) (Opened, error) {
 	if err != nil {
 		return o, apierr.Internal(err)
 	}
+	if !claimed {
+		if version != o.Version {
+			return s.reopen(ctx, o)
+		}
+		return s.await(ctx, o)
+	}
+	held, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshHold)
+	defer cancel()
 	if version != o.Version {
 		// Another caller refreshed between the open and the claim.
-		if claimed {
-			if err := creds.ReleaseRefresh(ctx, o.Connection.ID); err != nil {
-				return o, apierr.Internal(err)
-			}
+		if err := creds.ReleaseRefresh(held, o.Connection.ID); err != nil {
+			return o, apierr.Internal(err)
 		}
 		return s.reopen(ctx, o)
 	}
-	if !claimed {
-		return s.await(ctx, o)
+	fail := func(err error) (Opened, error) {
+		if rerr := creds.ReleaseRefresh(held, o.Connection.ID); rerr != nil {
+			return o, apierr.Internal(errors.Join(rerr, err))
+		}
+		return o, err
 	}
-	a, err := s.refreshGrant(ctx, o)
-	if err != nil {
-		if rerr := creds.ReleaseRefresh(context.WithoutCancel(ctx), o.Connection.ID); rerr != nil {
-			return o, apierr.Internal(rerr)
-		}
-		if isCode(err, errInvalidGrant) {
-			s.log().InfoContext(ctx, "a refresh was refused", "connection", o.Connection.ID, "outcome", "refused")
-			return o, Refused(ctx, s.Store, o.Connection, store.ReasonRefreshRefused)
-		}
+	a, err := s.refreshGrant(held, o)
+	switch {
+	case isCode(err, errInvalidGrant):
+		s.log().InfoContext(ctx, "a refresh was refused", "connection", o.Connection.ID, "outcome", "refused")
+		return fail(Refused(held, s.Store, o.Connection, store.ReasonRefreshRefused))
+	case err != nil:
 		s.log().WarnContext(ctx, "a refresh failed", "connection", o.Connection.ID, "reason", reasonOf(err))
-		return o, unavailable("refresh_failed")
+		return fail(unavailable("refresh_failed"))
 	}
 	next := o
 	next.Secrets.AccessToken = a.AccessToken
@@ -85,20 +96,21 @@ func (s *Signin) Refresh(ctx context.Context, o Opened) (Opened, error) {
 	next.Meta = s.metaOf(o.Meta, a)
 	sealed, err := s.seal(next.Connection, next.Connector, next.Secrets, next.Meta)
 	if err != nil {
-		return o, err
+		return fail(err)
 	}
-	err = creds.CompleteRefresh(ctx, o.Connection.ID, version, sealed)
+	err = creds.CompleteRefresh(held, o.Connection.ID, version, sealed)
 	switch {
 	case errors.Is(err, store.ErrVersionMoved):
 		// A confirm or a new key got there first: these tokens are dropped
-		// and the stored credential is used.
+		// and the stored credential is used. Its write ended the claim, so
+		// there is none to release.
 		s.log().InfoContext(ctx, "a refresh lost to a newer credential", "connection", o.Connection.ID, "outcome", "superseded")
 		return s.reopen(ctx, o)
 	case err != nil:
-		return o, apierr.Internal(err)
+		return fail(apierr.Internal(err))
 	}
 	if !next.Meta.RefreshExpiresAt.IsZero() {
-		if err := s.Store.Connections().Describe(ctx, o.Connection.ID, store.Account{
+		if err := s.Store.Connections().Describe(held, o.Connection.ID, store.Account{
 			Account: o.Connection.Account, Scopes: o.Connection.Scopes, ExpiresAt: next.Meta.RefreshExpiresAt,
 		}); err != nil {
 			s.log().WarnContext(ctx, "the refresh token's expiry was not written", "connection", o.Connection.ID, "error", err.Error())

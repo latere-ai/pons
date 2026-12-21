@@ -6,7 +6,7 @@
 (* of them from asking at once. A claim stamps refresh_until, and another  *)
 (* replica may claim once that time has passed. The refresh ends in a      *)
 (* complete or a release, and either clears the lease. Time is in whole    *)
-(* seconds. Lease and Budget are refreshLease and tokenTimeout, rendered   *)
+(* seconds. Lease and Budget are refreshLease and refreshHold, rendered    *)
 (* from the Go constants into RefreshConstants.tla by                      *)
 (* TestRefreshConstants.                                                   *)
 (*                                                                         *)

@@ -6,6 +6,13 @@ here is refused before it is pushed.
 
 ## Unreleased
 
+### Fixed
+
+- **A caller that goes away during a token refresh no longer costs the
+  person their connection.** The new tokens are stored whether or not the
+  caller waits for its answer, and a refresh that fails lets the next call
+  refresh at once instead of after 30 seconds.
+
 ## v0.8.1 - 2026-12-11
 
 ### Changed
