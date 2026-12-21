@@ -60,6 +60,10 @@ const (
 	SweepEvery = time.Minute
 	// sweepBatch is how many flows one sweep takes at once.
 	sweepBatch = 100
+	// strandedAfter is how long ago a pending connection with no flow last
+	// changed before a sweep settles it, so the sweep that took its flow has
+	// the time to.
+	strandedAfter = time.Hour
 )
 
 // Connector is a connector as the sign-in reads it: the entry, and the url

@@ -74,6 +74,14 @@ func (x connections) Settle(ctx context.Context, id string) error {
 	return x.s.one(ctx, func(v *view) error { return v.Connections().Settle(ctx, id) })
 }
 
+func (x connections) PendingWithoutFlow(ctx context.Context, before time.Time, limit int) (out []string, err error) {
+	err = x.s.one(ctx, func(v *view) error {
+		out, err = v.Connections().PendingWithoutFlow(ctx, before, limit)
+		return err
+	})
+	return out, err
+}
+
 func (x connections) Describe(ctx context.Context, id string, a store.Account) error {
 	return x.s.one(ctx, func(v *view) error { return v.Connections().Describe(ctx, id, a) })
 }

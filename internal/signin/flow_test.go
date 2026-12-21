@@ -571,6 +571,56 @@ func TestTheSweepKeepsASignInStartedAgain(t *testing.T) {
 	}
 }
 
+// failsOnce is a store whose next read of a connection fails.
+type failsOnce struct {
+	store.Store
+	failed bool
+}
+
+func (s *failsOnce) Connections() store.Connections {
+	return failsOnceConnections{s.Store.Connections(), s}
+}
+
+type failsOnceConnections struct {
+	store.Connections
+	s *failsOnce
+}
+
+func (c failsOnceConnections) Get(ctx context.Context, id string) (store.Connection, error) {
+	if !c.s.failed {
+		c.s.failed = true
+		return store.Connection{}, errors.New("the store is away")
+	}
+	return c.Connections.Get(ctx, id)
+}
+
+// A connection whose settling failed is settled by a later sweep, though its
+// flow is gone, and one that still has a flow is not.
+func TestALaterSweepSettlesWhatOneFailedTo(t *testing.T) {
+	ctx := context.Background()
+	r := newRig(t)
+	c, _, _ := r.pending("alice", "issued", nil)
+	r.s.Store = &failsOnce{Store: r.st}
+	r.clock.add(FlowTime + time.Minute)
+	if n, err := r.s.Sweep(ctx); n != 1 || err != nil {
+		t.Fatalf("the sweep took %d: %v", n, err)
+	}
+	if got := r.state(c); got.State != store.StatePending {
+		t.Fatalf("the sweep that failed left %s", got.State)
+	}
+	r.clock.add(strandedAfter)
+	waiting, _, _ := r.pending("bob", "issued", nil)
+	if n, err := r.s.Sweep(ctx); n != 0 || err != nil {
+		t.Fatalf("the later sweep took %d: %v", n, err)
+	}
+	if _, err := r.st.Connections().Get(ctx, c.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the connection after a later sweep: %v", err)
+	}
+	if got := r.state(waiting); got.State != store.StatePending {
+		t.Fatalf("a sign-in that waits is %s", got.State)
+	}
+}
+
 // A delete revokes at the endpoint recorded with the credential, best
 // effort, and a credential nothing can open is removed without revoking.
 func TestDisconnectRevokes(t *testing.T) {

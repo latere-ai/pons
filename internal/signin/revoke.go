@@ -118,7 +118,9 @@ func (s *Signin) revoke(ctx context.Context, conn Connector, meta store.Meta, se
 // revokes each whose grant has no other holder, deletes a pending
 // connection that never had a credential,
 // and returns one being reconnected to connected, or to needs_reconnect
-// when it has a reason. It answers how many flows it took.
+// when it has a reason. Then it settles, in the same way, the connections an
+// earlier sweep took the flow of and failed to settle. It answers how many
+// flows it took.
 func (s *Signin) Sweep(ctx context.Context) (int, error) {
 	n := 0
 	for {
@@ -133,9 +135,19 @@ func (s *Signin) Sweep(ctx context.Context) (int, error) {
 		}
 		n += len(flows)
 		if len(flows) < sweepBatch {
-			return n, nil
+			break
 		}
 	}
+	stranded, err := s.Store.Connections().PendingWithoutFlow(ctx, s.now().Add(-strandedAfter), sweepBatch)
+	if err != nil {
+		return n, err
+	}
+	for _, connID := range stranded {
+		if err := s.release(ctx, connID); err != nil {
+			s.log().WarnContext(ctx, "a pending connection with no flow was not settled", "connection", connID, "error", err.Error())
+		}
+	}
+	return n, nil
 }
 
 // settle is one expired flow, which the store already deleted: its pending
@@ -169,9 +181,15 @@ func (s *Signin) settle(ctx context.Context, f store.Flow) error {
 		}
 	}
 	s.log().InfoContext(ctx, "a sign-in ended", "flow", f.ID, "connection", row.ID, "outcome", backExpired)
-	err = s.Store.Connections().Settle(ctx, row.ID)
+	return s.release(ctx, row.ID)
+}
+
+// release deletes a pending connection with no flow, or returns it to the
+// state it left. One that a confirm, a reconnect or a delete reached first is
+// left as those left it.
+func (s *Signin) release(ctx context.Context, connID string) error {
+	err := s.Store.Connections().Settle(ctx, connID)
 	if errors.Is(err, statemachine.ErrIllegalTransition) || errors.Is(err, store.ErrNotFound) {
-		// A confirm, a reconnect or a delete got there first.
 		return nil
 	}
 	return err

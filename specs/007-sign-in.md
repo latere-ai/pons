@@ -519,12 +519,16 @@ does not end it. A `pending` connection that never had a credential is
 deleted. One being reconnected returns to `connected`, or to
 `needs_reconnect` when it has a `reason`. Either happens only while the
 connection has no flow, so a sign-in that the person starts again in the
-meantime is kept.
+meantime is kept. The store hands a flow over by deleting it, so a sweep
+that stops before its connection is settled leaves one `pending` with no
+flow. Each sweep then settles those that last changed over an hour ago,
+at most 100 of them, without the pending credential, which went with the
+flow.
 
 Ending a flow, at the callback or the confirm, sets its time to now: a
 mismatched `iss`, an answer with `error`, a failed exchange and a wrong
 code each do. The next sweep takes it like a flow that ran out, so no
-`pending` connection is left without a live flow.
+`pending` connection stays without a live flow.
 
 ## Implementation status
 

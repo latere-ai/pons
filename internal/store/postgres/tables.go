@@ -459,6 +459,20 @@ UPDATE connections SET state = $2, updated_at = coalesce($3::timestamptz, now())
 	})
 }
 
+func (x connections) PendingWithoutFlow(ctx context.Context, before time.Time, limit int) ([]string, error) {
+	rows, err := x.v.q.Query(ctx, `
+SELECT id FROM connections c
+ WHERE state = 'pending' AND updated_at < $1 AND NOT EXISTS (SELECT 1 FROM flows WHERE connection = c.id)
+ ORDER BY updated_at, id LIMIT $2`, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows, func(row pgx.Row) (id string, err error) {
+		err = row.Scan(&id)
+		return id, err
+	})
+}
+
 func (x connections) CountByState(ctx context.Context) (map[store.State]int64, error) {
 	rows, err := x.v.q.Query(ctx, `SELECT state, count(*) FROM connections GROUP BY state`)
 	if err != nil {

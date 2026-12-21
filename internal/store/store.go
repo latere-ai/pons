@@ -235,6 +235,10 @@ type Connections interface {
 	// sign-in was started again and has a flow, is left as it is:
 	// ErrStateMoved. ErrNotFound.
 	Settle(ctx context.Context, id string) error
+	// PendingWithoutFlow is the ids of up to limit pending connections that
+	// have no flow and last changed before before, the longest ago first:
+	// the ones whose sign-in is over and that nothing settled.
+	PendingWithoutFlow(ctx context.Context, before time.Time, limit int) ([]string, error)
 	// CountByState counts every owner's connections per state.
 	CountByState(ctx context.Context) (map[State]int64, error)
 	// InUse reports whether a connection names the connector reference.

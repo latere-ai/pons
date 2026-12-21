@@ -42,6 +42,9 @@ here is refused before it is pushed.
 - **A reconnect beside another change of the connection answers `409
   connection_not_connected`** with the reason `state_moved` and the state the
   connection is in now. It answered that the connection does not exist.
+- **A connection no longer stays pending for good after a failed cleanup.**
+  When the database failed, or the server stopped, while it cleaned up a
+  sign-in that ran out, a later sweep now finishes the work.
 
 ## v0.8.1 - 2026-12-11
 

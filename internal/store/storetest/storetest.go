@@ -746,6 +746,28 @@ func settle(t *testing.T, st store.Store) {
 		ok(t, err)
 	}
 
+	// What nothing settled is found by its age, among whatever the store
+	// holds: a live flow, another state and a change at the time named or
+	// after it keep one out.
+	stranded, waiting, connected := fresh(store.StatePending), fresh(store.StatePending), fresh(store.StateConnected)
+	ok(t, st.Flows().Put(ctx, flow(waiting)))
+	row, err := cs.Get(ctx, stranded.ID)
+	ok(t, err)
+	left := func(before time.Time, limit int) []string {
+		t.Helper()
+		ids, err := cs.PendingWithoutFlow(ctx, before, limit)
+		ok(t, err)
+		return ids
+	}
+	after := row.UpdatedAt.Add(time.Hour)
+	got := left(after, 1000)
+	failIf(t, !slices.Contains(got, stranded.ID) || slices.Contains(got, waiting.ID) || slices.Contains(got, connected.ID),
+		"pending with no flow: %v, want %s and neither %s nor %s", got, stranded.ID, waiting.ID, connected.ID)
+	failIf(t, slices.Contains(left(row.UpdatedAt, 1000), stranded.ID), "one that changed at the time named is among those before it")
+	failIf(t, len(left(after, 1)) != 1, "a limit of 1 is not held")
+	ok(t, cs.Settle(ctx, stranded.ID))
+	failIf(t, slices.Contains(left(after, 1000), stranded.ID), "a settled connection is still found")
+
 	// A confirm and the sweep reach one pending connection at once. Either
 	// the confirm commits, and the sweep leaves a connected connection with
 	// its credential, or the sweep deletes first, and the confirm finds

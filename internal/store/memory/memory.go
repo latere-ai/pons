@@ -506,6 +506,23 @@ func (x viewConnections) Settle(_ context.Context, id string) error {
 	})
 }
 
+func (x viewConnections) PendingWithoutFlow(_ context.Context, before time.Time, limit int) ([]string, error) {
+	var rows []store.Connection
+	for id, c := range x.v.d.connections {
+		if _, live := x.v.d.flows[id]; !live && c.State == store.StatePending && c.UpdatedAt.Before(before) {
+			rows = append(rows, c)
+		}
+	}
+	slices.SortFunc(rows, func(a, b store.Connection) int {
+		return cmp.Or(a.UpdatedAt.Compare(b.UpdatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	var ids []string
+	for _, c := range rows[:min(limit, len(rows))] {
+		ids = append(ids, c.ID)
+	}
+	return ids, nil
+}
+
 func (x viewConnections) CountByState(context.Context) (map[store.State]int64, error) {
 	out := map[store.State]int64{}
 	for _, c := range x.v.d.connections {

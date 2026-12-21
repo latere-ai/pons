@@ -66,6 +66,7 @@ type Connections interface {
     Move(ctx context.Context, id string, from, to State, reason string) error // ErrIllegalMove, ErrStateMoved
     Refuse(ctx context.Context, id string, version int64, reason string) (State, error) // the credential of a version was refused; ErrVersionMoved
     Settle(ctx context.Context, id string) error // ends a pending connection that has no flow; ErrStateMoved
+    PendingWithoutFlow(ctx context.Context, before time.Time, limit int) ([]string, error) // ids, the oldest change first
     Describe(ctx context.Context, id string, a Account) error // account, scopes, expires_at
     Touch(ctx context.Context, id string, at time.Time) error // last_used_at
     Delete(ctx context.Context, id string) error              // with its credential and its flow
