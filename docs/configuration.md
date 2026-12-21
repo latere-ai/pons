@@ -68,7 +68,7 @@ start.
 | `PONS_MAX_REQUEST_BYTES` | `4194304` (4 MiB) | the largest message a caller sends to a connection's MCP address, which Pons reads whole. Past it, `413 request_too_large` |
 | `PONS_MAX_FORWARD_BYTES` | `2147483648` (2 GiB) | the largest body of a request to a forwarding or git address. The body streams, and one that runs past this is ended with `413 request_too_large` |
 | `PONS_CALL_HEADER_TIMEOUT` | `30s` | how long Pons waits for the other service to start its answer. Past it, `504 connector_timeout` |
-| `PONS_STREAM_IDLE_TIMEOUT` | `5m` | how long an answer may stream with nothing read before Pons ends it |
+| `PONS_STREAM_IDLE_TIMEOUT` | `5m` | how long an answer may stream with nothing read before Pons breaks it off |
 
 Every count is a whole number above zero; every duration and size is
 above zero. One connection also has at most 16 requests in flight per

@@ -289,6 +289,11 @@ stream, whose headers arrive first, or the operator raises the timeout.
 A failure to connect other than a timeout, and an address the dialer
 refuses, is `502 connector_unavailable`.
 
+An answer whose body stops before its end, because the connector broke it
+off or the idle bound cut it, has its status out already. Pons writes its
+record and then breaks the caller's connection too, so the caller never
+reads a short body as a whole one.
+
 A caller that goes away cancels the request to the connector. The
 transport makes the close of a response stream the cancellation of
 that request, so the connector stops its work. A `subscriptions/listen`

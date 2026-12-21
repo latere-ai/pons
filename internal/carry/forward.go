@@ -244,7 +244,7 @@ func (c *Carrier) failed(r *http.Request, call *call, body *bounded, err error) 
 }
 
 // stream writes the answer as it is read, each read flushed at once, and
-// ends a body that is idle past its bound.
+// cuts a body that is idle past its bound.
 func (c *Carrier) stream(w http.ResponseWriter, r *http.Request, call *call, resp *http.Response, cancel context.CancelFunc) error {
 	call.Status = resp.StatusCode
 	call.wrote = true
@@ -280,13 +280,13 @@ func (c *Carrier) stream(w http.ResponseWriter, r *http.Request, call *call, res
 		case err == nil:
 			continue
 		case idle.Load():
-			call.outcome = OutcomeTimeout
+			call.outcome, call.cut = OutcomeTimeout, true
 		case r.Context().Err() != nil:
 			call.outcome = OutcomeCanceled
 		case errors.Is(err, io.EOF):
 			call.outcome = OutcomeOK
 		default:
-			call.outcome = OutcomeUpstreamError
+			call.outcome, call.cut = OutcomeUpstreamError, true
 		}
 		return nil
 	}

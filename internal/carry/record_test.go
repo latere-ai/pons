@@ -126,7 +126,7 @@ func TestAStreamIsRecordedWhenItEnds(t *testing.T) {
 	r.serving.Wait()
 	r.c.IdleTimeout = 100 * time.Millisecond
 	r.mcp.Set(func(sw *stubs.ConnectorSwitches) { sw.Gap = time.Second })
-	a = r.call(c, "alice", "count", nil)
+	a = r.cutCount(c)
 	got = r.calls(c)
 	if len(got) != 2 || got[1].Outcome != OutcomeTimeout || got[1].BytesOut != int64(len(a.body)) || got[1].BytesOut == 0 {
 		t.Fatalf("the record of a silent stream %+v", got)

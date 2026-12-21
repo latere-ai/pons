@@ -370,7 +370,9 @@ than 2048 bytes. Nothing a request names reaches another host.
 
 **Bodies** stream in both directions. A request body larger than
 `PONS_MAX_FORWARD_BYTES`, 2 GiB by default, is ended with
-`413 request_too_large`.
+`413 request_too_large`. An answer that the service breaks off, or that
+is silent for `PONS_STREAM_IDLE_TIMEOUT`, is broken off for the caller
+too: its body ends with an error, not as a whole one.
 
 **Pushes.** Before any of a push leaves, Pons reads the branches and
 tags it updates. Under an allow that names `refs`, a push naming any

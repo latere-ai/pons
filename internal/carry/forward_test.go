@@ -568,8 +568,8 @@ func TestAStreamEndedByTheIdleBoundIsATimeout(t *testing.T) {
 	if err := c.stream(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), call, resp, cancel); err != nil {
 		t.Fatal(err)
 	}
-	if call.outcome != OutcomeTimeout {
-		t.Fatalf("outcome %q, want %q", call.outcome, OutcomeTimeout)
+	if call.outcome != OutcomeTimeout || !call.cut {
+		t.Fatalf("outcome %q, cut %t, want %q, cut", call.outcome, call.cut, OutcomeTimeout)
 	}
 }
 
@@ -585,7 +585,7 @@ func TestAStreamItsCallerLeftIsCanceled(t *testing.T) {
 	if err := c.stream(httptest.NewRecorder(), r, call, resp, func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if call.outcome != OutcomeCanceled {
-		t.Fatalf("outcome %q, want %q", call.outcome, OutcomeCanceled)
+	if call.outcome != OutcomeCanceled || call.cut {
+		t.Fatalf("outcome %q, cut %t, want %q, not cut", call.outcome, call.cut, OutcomeCanceled)
 	}
 }

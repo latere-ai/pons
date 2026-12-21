@@ -5,6 +5,8 @@ package carry
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -390,7 +392,7 @@ func TestTimeoutsAndCancel(t *testing.T) {
 	r.serving.Wait()
 	r.c.HeaderTimeout, r.c.IdleTimeout = 5*time.Second, 100*time.Millisecond
 	r.mcp.Set(func(sw *stubs.ConnectorSwitches) { sw.Slow, sw.Gap = 0, time.Second })
-	if a := r.call(n, "alice", "count", nil); a.status != http.StatusOK || strings.Count(string(a.body), "notifications/progress") != 1 {
+	if a := r.cutCount(n); a.status != http.StatusOK || strings.Count(string(a.body), "notifications/progress") != 1 {
 		t.Fatalf("a silent stream: %d %s", a.status, a.body)
 	}
 	r.serving.Wait()
@@ -479,7 +481,8 @@ func TestInsufficientScope(t *testing.T) {
 }
 
 // A stream that goes silent past the idle bound is cut and recorded
-// timeout, with what it carried before.
+// timeout, with what it carried before, and its caller reads that it did not
+// end whole.
 func TestAnIdleStreamIsCut(t *testing.T) {
 	r := newRig(t, false)
 	c := r.keyed()
@@ -488,12 +491,27 @@ func TestAnIdleStreamIsCut(t *testing.T) {
 	if a.status != http.StatusOK || strings.Count(string(a.body), "data:") != 3 {
 		t.Fatalf("a stream within the bound: %d %s", a.status, a.body)
 	}
-	a = r.send(http.MethodGet, address(c, "http")+"/stream?chunks=3&gap=1s", "alice", nil)
-	if strings.Count(string(a.body), "data:") != 1 {
-		t.Fatalf("a silent stream: %d %s", a.status, a.body)
+	a, err := r.try(http.MethodGet, address(c, "http")+"/stream?chunks=3&gap=1s", "alice", nil)
+	if strings.Count(string(a.body), "data:") != 1 || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("a silent stream: %d %s, ended with %v", a.status, a.body, err)
 	}
 	got := r.calls(c)
 	if len(got) != 2 || got[0].Outcome != OutcomeOK || got[1].Outcome != OutcomeTimeout || got[1].BytesOut == 0 || got[1].Status != http.StatusOK {
+		t.Fatalf("records %+v", got)
+	}
+}
+
+// An answer that the connector breaks off reaches the caller broken off, and
+// is recorded upstream_error.
+func TestABrokenAnswerIsNotAWholeOne(t *testing.T) {
+	r := newRig(t, false)
+	c := r.keyed()
+	a, err := r.try(http.MethodGet, address(c, "http")+"/stream?chunks=2&gap=1ms&broken=true", "alice", nil)
+	if a.status != http.StatusOK || strings.Count(string(a.body), "data:") != 2 || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("a broken answer: %d %s, ended with %v", a.status, a.body, err)
+	}
+	got := r.calls(c)
+	if len(got) != 1 || got[0].Outcome != OutcomeUpstreamError || got[0].BytesOut == 0 || got[0].Status != http.StatusOK {
 		t.Fatalf("records %+v", got)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -408,9 +409,20 @@ func (a answer) detail(name string) any {
 	return e.Error.Details[name]
 }
 
-// send sends one request with the path exactly as written, its escapes and
-// dot segments kept, as the bearer, or none for "".
+// send is try for an answer whose body ends whole.
 func (r *rig) send(method, path, bearer string, body io.Reader, headers ...string) answer {
+	r.t.Helper()
+	a, err := r.try(method, path, bearer, body, headers...)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return a
+}
+
+// try sends one request with the path exactly as written, its escapes and
+// dot segments kept, as the bearer, or none for "". It answers what was read
+// of the body, and the error that ended it before its end.
+func (r *rig) try(method, path, bearer string, body io.Reader, headers ...string) (answer, error) {
 	r.t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), method, r.srv.URL+"/", body)
 	if err != nil {
@@ -431,10 +443,10 @@ func (r *rig) send(method, path, bearer string, body io.Reader, headers ...strin
 		r.t.Fatal(err)
 	}
 	raw, err := io.ReadAll(resp.Body)
-	if cerr := resp.Body.Close(); err != nil || cerr != nil {
-		r.t.Fatal(err, cerr)
+	if cerr := resp.Body.Close(); cerr != nil {
+		r.t.Fatal(cerr)
 	}
-	return answer{status: resp.StatusCode, header: resp.Header, body: raw}
+	return answer{status: resp.StatusCode, header: resp.Header, body: raw}, err
 }
 
 // rpc is one JSON-RPC request of the current revision: its body, with the
@@ -462,6 +474,18 @@ func (r *rig) call(c store.Connection, bearer, tool string, args map[string]any,
 	r.t.Helper()
 	body, h := rpc("tools/call", map[string]any{"name": tool, "arguments": args})
 	return r.send(http.MethodPost, address(c, "mcp"), bearer, strings.NewReader(body), append(h, headers...)...)
+}
+
+// cutCount calls the count tool of a connection's MCP address as alice, and
+// fails unless its stream was cut before its end.
+func (r *rig) cutCount(c store.Connection) answer {
+	r.t.Helper()
+	body, h := rpc("tools/call", map[string]any{"name": "count"})
+	a, err := r.try(http.MethodPost, address(c, "mcp"), "alice", strings.NewReader(body), h...)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		r.t.Fatalf("a stream that is not cut: %d %s, ended with %v", a.status, a.body, err)
+	}
+	return a
 }
 
 // list sends a tools/list to a connection's MCP address as the bearer.

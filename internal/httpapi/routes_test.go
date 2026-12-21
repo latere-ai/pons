@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -307,6 +308,26 @@ func TestVersionBelowTheBasePath(t *testing.T) {
 	}
 	if a := newHarness(t, func(s *Server) { s.BasePath = "" }).do(http.MethodGet, "/version", "", nil); a.status != http.StatusOK {
 		t.Errorf("/version with no base path: %d", a.status)
+	}
+}
+
+// An answer a connector breaks off reaches the caller broken off through the
+// whole handler, not only the carrier.
+func TestABrokenAnswerPassesTheHandler(t *testing.T) {
+	h := newHarness(t)
+	con := idOf(t, h.connect("alice", "api", "", "a-key-0000008"))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, h.http.URL+"/v1/connections/"+con+"/http/stream?chunks=1&gap=1ms&broken=true", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer alice")
+	resp, err := h.http.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if raw, err := io.ReadAll(resp.Body); resp.StatusCode != http.StatusOK || !strings.HasPrefix(string(raw), "data:") || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("a broken answer: %d %q, ended with %v", resp.StatusCode, raw, err)
 	}
 }
 

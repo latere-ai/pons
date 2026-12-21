@@ -194,6 +194,11 @@ func (c *Carrier) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c.record(r, call)
+	if call.cut {
+		// The caller is told that the body is not whole: a handler that
+		// returned would have the server write its end.
+		panic(http.ErrAbortHandler)
+	}
 }
 
 // serve takes one request through the steps of spec 008. An error is the

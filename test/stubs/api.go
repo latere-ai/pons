@@ -285,7 +285,8 @@ func (a *API) issues(w http.ResponseWriter, r *http.Request, rec APIRequest) {
 }
 
 // stream writes chunks of a stream, each flushed, with a gap between two:
-// a stream a test makes go silent.
+// a stream a test makes go silent. With broken=true it breaks the connection
+// after the last chunk, before the end of the body.
 func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 	chunks, err := strconv.Atoi(r.URL.Query().Get("chunks"))
 	if err != nil {
@@ -313,6 +314,9 @@ func (a *API) stream(w http.ResponseWriter, r *http.Request) {
 		if err := rc.Flush(); err != nil {
 			return
 		}
+	}
+	if r.URL.Query().Get("broken") == "true" {
+		panic(http.ErrAbortHandler)
 	}
 }
 

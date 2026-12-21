@@ -38,7 +38,9 @@ type call struct {
 	due, skip bool
 	// wrote says the answer's headers are out, so an error is not
 	// answered.
-	wrote   bool
+	wrote bool
+	// cut says the body stopped before the end the connector gave it.
+	cut     bool
 	outcome string
 }
 

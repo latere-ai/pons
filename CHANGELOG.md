@@ -22,6 +22,12 @@ here is refused before it is pushed.
   sweep of the one that ran out could delete the connection, or mark it
   connected with its old credential, while the new sign-in was open, and the
   person's confirm then failed.
+- **An answer that a service breaks off is broken off for the caller.** A
+  download, a git fetch or a tool result that stopped in the middle reached
+  the caller as a complete `200`. The caller's connection now breaks too, so
+  its client reports an error. The same holds for an answer, or an event
+  stream, that is silent for `PONS_STREAM_IDLE_TIMEOUT`: it ends with an
+  error where it ended cleanly before.
 
 ## v0.8.1 - 2026-12-11
 
