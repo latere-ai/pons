@@ -115,9 +115,6 @@ func TestPorts(t *testing.T) {
 
 	// With the switch every port is allowed, and everything else stays.
 	open := New(Options{AllowPrivate: true, Resolver: res, Roots: ca.pool})
-	if !open.AllowsPrivate() || c.AllowsPrivate() {
-		t.Fatal("AllowsPrivate does not say what the client was built with")
-	}
 	resp, err := get(t, open, srv.url("svc.example.com", "/"), Request{Redirects: 0})
 	if resp != nil {
 		t.Fatal("a redirect was answered as a response")

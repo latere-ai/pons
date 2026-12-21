@@ -100,10 +100,6 @@ func New(o Options) *Client {
 	return c
 }
 
-// AllowsPrivate reports whether the client treats every address as public,
-// for the start's warning, ponsd check and /readyz.
-func (c *Client) AllowsPrivate() bool { return c.permit != nil }
-
 // CloseIdleConnections closes the connections kept for reuse, so the next
 // request opens, resolves and checks anew.
 func (c *Client) CloseIdleConnections() { c.transport.CloseIdleConnections() }

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,9 +71,6 @@ func TestVerifierConformance(t *testing.T) {
 func TestAVerifiedTokenBecomesACaller(t *testing.T) {
 	one, two := stubs.NewIssuer(t), stubs.NewIssuer(t)
 	v := verifying(t, []string{audience}, one.URL()+"/", two.URL())
-	if got := v.Issuers(); !slices.Equal(got, []string{one.URL(), two.URL()}) {
-		t.Fatalf("issuers %v", got)
-	}
 	c, err := v.Authenticate(bearing(t, one.Token("alice", map[string]any{"tenant": "acme", "session": map[string]any{"id": "ses_1"}})))
 	if err != nil {
 		t.Fatal(err)

@@ -42,7 +42,6 @@ type VerifierOptions struct {
 // signature is checked against. Nothing here calls an issuer for anything
 // but its discovery document and its key set.
 type Verifier struct {
-	issuers   []string
 	audiences []string
 	validator *jwt.Validator
 }
@@ -62,11 +61,12 @@ func NewVerifier(o VerifierOptions) (*Verifier, error) {
 		return nil, errors.New("access: the verifier is given no client to read key sets with")
 	}
 	v := &Verifier{audiences: slices.Clone(o.Audiences)}
+	var issuers []string
 	for _, raw := range o.Issuers {
-		v.issuers = append(v.issuers, strings.TrimRight(raw, "/"))
+		issuers = append(issuers, strings.TrimRight(raw, "/"))
 	}
 	v.validator = jwt.New(jwt.Config{
-		Issuers:    v.issuers,
+		Issuers:    issuers,
 		Audiences:  v.audiences,
 		HTTPClient: o.HTTP,
 		ClockSkew:  ClockSkew,
@@ -79,9 +79,6 @@ func NewVerifier(o VerifierOptions) (*Verifier, error) {
 	})
 	return v, nil
 }
-
-// Issuers lists the issuers this verifier accepts, in configured order.
-func (v *Verifier) Issuers() []string { return slices.Clone(v.issuers) }
 
 // Warm reads every issuer's key set once, so the first request does not pay
 // for the fetch. The error names each issuer that did not answer; the

@@ -120,7 +120,7 @@ func TestTheEnvelopeCarriesTheCallerAndTheQuestion(t *testing.T) {
 		t.Fatal("an unknown member is sent")
 	}
 	// A list names no object and no member.
-	if l := access.List(authorizer.ActionConnectionList); l.ID != "" || len(l.Fields) != 0 || l.Kind != authorizer.KindConnection {
+	if l := access.ListOf(authorizer.ActionConnectionList, ""); l.ID != "" || len(l.Fields) != 0 || l.Kind != authorizer.KindConnection {
 		t.Fatalf("list %+v", l)
 	}
 	// A connect sends no id.
@@ -281,7 +281,7 @@ func TestACreateIsAlwaysAsked(t *testing.T) {
 		if _, err := az.Authorize(t.Context(), caller(alice), connect("")); err != nil {
 			t.Fatal(err)
 		}
-		list := access.Question{Action: authorizer.ActionConnectionList, Resource: access.List(authorizer.ActionConnectionList)}
+		list := access.Question{Action: authorizer.ActionConnectionList, Resource: access.ListOf(authorizer.ActionConnectionList, "")}
 		if _, err := az.Authorize(t.Context(), caller(alice), list); err != nil {
 			t.Fatal(err)
 		}
@@ -323,7 +323,7 @@ func TestTheClientFailsClosed(t *testing.T) {
 			defer cancel()
 			q := connect("")
 			if strings.Contains(name, "filter") {
-				q = access.Question{Action: authorizer.ActionConnectionList, Resource: access.List(authorizer.ActionConnectionList)}
+				q = access.Question{Action: authorizer.ActionConnectionList, Resource: access.ListOf(authorizer.ActionConnectionList, "")}
 			}
 			d, err := az.Authorize(ctx, caller(alice), q)
 			if !errors.Is(err, access.ErrUnavailable) || d.Allow {
@@ -546,7 +546,7 @@ func TestTheOwnerPolicy(t *testing.T) {
 		filter                bool
 	}{
 		{"the probe", alice, authorizer.ActionConnectionRead, authz.NewResource(authorizer.KindConnection, authz.ProbeID, nil), false, authz.ReasonProbe, false},
-		{"nobody", "", authorizer.ActionConnectionList, access.List(authorizer.ActionConnectionList), false, authz.ReasonAnonymous, false},
+		{"nobody", "", authorizer.ActionConnectionList, access.ListOf(authorizer.ActionConnectionList, ""), false, authz.ReasonAnonymous, false},
 		{"an unknown action", alice, "connection.steal", stored(authorizer.ActionConnectionRead, alice), false, access.ReasonUnknownAction, false},
 		{"the wrong kind", alice, authorizer.ActionConnectionRead, added(authorizer.ActionConnectorRead, alice), false, access.ReasonUnknownAction, false},
 		{"a catalog connector", alice, authorizer.ActionConnectorRead, access.Connector{Name: "notion", Kind: "mcp"}.Resource(authorizer.ActionConnectorRead), true, "", false},
@@ -558,8 +558,8 @@ func TestTheOwnerPolicy(t *testing.T) {
 		{"may change its own connectors", alice, authorizer.ActionConnectorUpdate, access.Connector{Owner: alice}.Resource(authorizer.ActionConnectorUpdate), true, "", false},
 		{"may change another's connectors", alice, authorizer.ActionConnectorUpdate, access.Connector{Owner: bob}.Resource(authorizer.ActionConnectorUpdate), false, authz.ReasonNotOwner, false},
 		{"may change nobody's connectors", alice, authorizer.ActionConnectorUpdate, access.Connector{}.Resource(authorizer.ActionConnectorUpdate), false, authz.ReasonNotOwner, false},
-		{"lists connectors", alice, authorizer.ActionConnectorList, access.List(authorizer.ActionConnectorList), true, "", true},
-		{"lists connections", alice, authorizer.ActionConnectionList, access.List(authorizer.ActionConnectionList), true, "", true},
+		{"lists connectors", alice, authorizer.ActionConnectorList, access.ListOf(authorizer.ActionConnectorList, ""), true, "", true},
+		{"lists connections", alice, authorizer.ActionConnectionList, access.ListOf(authorizer.ActionConnectionList, ""), true, "", true},
 		{"reads its own", alice, authorizer.ActionConnectionRead, stored(authorizer.ActionConnectionRead, alice), true, "", false},
 		{"uses its own", alice, authorizer.ActionConnectionUse, stored(authorizer.ActionConnectionUse, alice), true, "", false},
 		{"renames another's", alice, authorizer.ActionConnectionUpdate, stored(authorizer.ActionConnectionUpdate, bob), false, authz.ReasonNotOwner, false},
@@ -633,7 +633,7 @@ func TestOwnerPolicyNarrowsByTheGrants(t *testing.T) {
 	defer srv.Close()
 	conformance.Run(t, srv.URL, token, conformance.WithVocabulary(authorizer.Vocabulary()), conformance.WithPageActions(), conformance.WithSubjects(alice, bob))
 
-	unreadable := authz.Request{Subject: alice, Action: authorizer.ActionConnectionList, Resource: access.List(authorizer.ActionConnectionList),
+	unreadable := authz.Request{Subject: alice, Action: authorizer.ActionConnectionList, Resource: access.ListOf(authorizer.ActionConnectionList, ""),
 		Claims: map[string]any{"token_use": authz.TokenUsePAT, "authorization_details": "not grants"}}
 	if d, err := (access.OwnerPolicy{}).Authorize(t.Context(), unreadable); err != nil || d.Allow || d.Reason != authz.ReasonGrant {
 		t.Fatalf("unreadable grants: %+v %v", d, err)

@@ -37,10 +37,3 @@ var Stored = json.JoinOptions(
 	json.Deterministic(true),
 	jsontext.AllowInvalidUTF8(true),
 )
-
-// RawLenient are the options for marshaling a value that embeds a raw value
-// read from a foreign party, so the raw value is not validated again.
-var RawLenient = json.JoinOptions(
-	jsontext.AllowDuplicateNames(true),
-	jsontext.AllowInvalidUTF8(true),
-)
