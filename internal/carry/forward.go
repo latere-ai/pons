@@ -42,8 +42,8 @@ func (c *Carrier) forward(w http.ResponseWriter, r *http.Request, call *call, o 
 	if hasBody {
 		body = &bounded{r: io.MultiReader(bytes.NewReader(prefix), r.Body), left: c.MaxForwardBytes}
 	}
-	send := func(o signin.Opened, renew bool) (*http.Response, error) {
-		secrets, err := c.place(ctx, call, o, address, renew)
+	send := func(o signin.Opened) (*http.Response, error) {
+		secrets, err := c.place(ctx, call, o, address)
 		if err != nil {
 			return nil, err
 		}
@@ -67,12 +67,12 @@ func (c *Carrier) forward(w http.ResponseWriter, r *http.Request, call *call, o 
 		return resp, nil
 	}
 
-	resp, err := send(o, false)
+	resp, err := send(o)
 	if err != nil {
 		return err
 	}
 	if resp.StatusCode == http.StatusUnauthorized && o.Connection.Auth != catalog.AuthNone {
-		retry, renew, pass, err := c.refused(ctx, call, o, hasBody)
+		retry, pass, err := c.refused(ctx, call, o, hasBody)
 		if err != nil {
 			closeBody(resp)
 			return err
@@ -82,7 +82,7 @@ func (c *Carrier) forward(w http.ResponseWriter, r *http.Request, call *call, o 
 		// refreshed credential.
 		if !pass {
 			closeBody(resp)
-			if resp, err = send(retry, renew); err != nil {
+			if resp, err = send(retry); err != nil {
 				return err
 			}
 			if resp.StatusCode == http.StatusUnauthorized {
@@ -129,8 +129,9 @@ func (c *Carrier) forward(w http.ResponseWriter, r *http.Request, call *call, o 
 // place is the credential's place on one request, handed to the dialer
 // bound to the connector's hosts: a bearer for oauth and a minted token, the
 // connector's inject for a key, and on the git address git.inject when the
-// entry gives it. renew mints a client's token anew.
-func (c *Carrier) place(ctx context.Context, call *call, o signin.Opened, address string, renew bool) ([]dial.Secret, error) {
+// entry gives it. A request is placed again after the connector refused it,
+// and then never with the client's token it carried.
+func (c *Carrier) place(ctx context.Context, call *call, o signin.Opened, address string) ([]dial.Secret, error) {
 	hosts := catalog.Matcher(o.Connector.HostPatterns())
 	var token string
 	switch o.Connection.Auth {
@@ -139,12 +140,12 @@ func (c *Carrier) place(ctx context.Context, call *call, o signin.Opened, addres
 	case catalog.AuthOAuth:
 		token = o.Secrets.AccessToken
 	case catalog.AuthClientCredentials:
-		t, err := c.Signin.Mint(ctx, o, renew)
+		t, err := c.Signin.Mint(ctx, o, call.minted)
 		if err != nil {
 			call.upstream(err)
 			return nil, err
 		}
-		token = t
+		token, call.minted = t, t
 	case catalog.AuthToken:
 		gitInject := o.Connector.Git != nil && o.Connector.Git.Inject != nil
 		if address != AddressGit || !gitInject {
@@ -171,33 +172,32 @@ func (c *Carrier) place(ctx context.Context, call *call, o signin.Opened, addres
 // specs/.archive/014-http-forwarding.md). A key moves its connection at once; an
 // oauth credential is refreshed and a client's token minted anew, and a
 // request with no body is sent once more with it, while one with a body is
-// answered the 401 as it came. It answers the credential to send again,
-// whether to mint anew, or pass for the 401 to be answered.
-func (c *Carrier) refused(ctx context.Context, call *call, o signin.Opened, hasBody bool) (signin.Opened, bool, bool, error) {
+// answered the 401 as it came. It answers the credential to send again, or
+// pass for the 401 to be answered.
+func (c *Carrier) refused(ctx context.Context, call *call, o signin.Opened, hasBody bool) (retry signin.Opened, pass bool, err error) {
 	switch o.Connection.Auth {
 	case catalog.AuthToken:
 		call.outcome = OutcomeUpstreamRefused
-		return o, false, false, signin.Refused(ctx, c.Store, o, store.ReasonCredentialRefused)
+		return o, false, signin.Refused(ctx, c.Store, o, store.ReasonCredentialRefused)
 	case catalog.AuthClientCredentials:
 		if hasBody {
-			if _, err := c.Signin.Mint(ctx, o, true); err != nil {
+			if _, err := c.Signin.Mint(ctx, o, call.minted); err != nil {
 				call.upstream(err)
-				return o, false, false, err
+				return o, false, err
 			}
-			return o, false, true, nil
 		}
-		return o, true, false, nil
+		return o, hasBody, nil
 	}
 	if o.Secrets.RefreshToken == "" {
 		call.outcome = OutcomeUpstreamRefused
-		return o, false, false, signin.Refused(ctx, c.Store, o, store.ReasonRevoked)
+		return o, false, signin.Refused(ctx, c.Store, o, store.ReasonRevoked)
 	}
 	next, err := c.Signin.Refresh(ctx, o)
 	if err != nil {
 		call.upstream(err)
-		return o, false, false, err
+		return o, false, err
 	}
-	return next, false, hasBody, nil
+	return next, hasBody, nil
 }
 
 // scopeChallenge reads the scope of an insufficient_scope challenge.

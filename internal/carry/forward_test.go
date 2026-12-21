@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -533,6 +534,50 @@ func mustURL(t *testing.T, raw string) *url.URL {
 		t.Fatal(err)
 	}
 	return u
+}
+
+// Calls refused at once with one minted token share the token that the first
+// of them mints anew.
+func TestRefusedCallsShareOneNewToken(t *testing.T) {
+	r := newRig(t, false)
+	r.auth.AddClient("wh-client", "the-client-secret-01")
+	c := r.connect("carol", "minted", store.Secrets{ClientSecret: "the-client-secret-01"}, store.Meta{ClientID: "wh-client", TokenEndpoint: r.auth.TokenURL(), Scopes: []string{"read"}})
+	if a := r.send(http.MethodGet, address(c, "http")+"/user", "carol", nil); a.status != http.StatusOK {
+		t.Fatalf("a minted token: %d %s", a.status, a.body)
+	}
+	r.api.Refuse(r.api.Credentials()[0])
+	// Every call is on its way with the first token before one is answered.
+	r.api.Slow(300 * time.Millisecond)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, r.srv.URL+address(c, "http")+"/user", nil)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			req.Header.Set("Authorization", "Bearer carol")
+			resp, err := r.srv.Client().Do(req)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			closeBody(resp)
+			if resp.StatusCode != http.StatusOK {
+				t.Errorf("a refused call sent again: %d", resp.StatusCode)
+			}
+		})
+	}
+	wg.Wait()
+	mints := 0
+	for _, q := range r.auth.Requests() {
+		if q.Form.Get("grant_type") == "client_credentials" {
+			mints++
+		}
+	}
+	if mints != 2 {
+		t.Fatalf("%d tokens were minted, want the first and one more", mints)
+	}
 }
 
 // countPath counts the requests to one path.

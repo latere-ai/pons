@@ -18,17 +18,16 @@ import (
 // Mint is the access token of a client_credentials connection: one the
 // process minted before and keeps until 60 seconds before its expiry, or a
 // new one from the entry's token endpoint, one request per connection at a
-// time. renew drops the kept one first, after the connector refused it. The
+// time. refused is the token the connector refused, or empty: it is not
+// answered again, and a newer one that another call minted since is. The
 // token is kept in memory and never stored. A client the endpoint refuses
 // moves the connection to needs_reconnect with credential_refused.
-func (s *Signin) Mint(ctx context.Context, o Opened, renew bool) (string, error) {
+func (s *Signin) Mint(ctx context.Context, o Opened, refused string) (string, error) {
 	key := o.Connection.ID + "@" + strconv.FormatInt(o.Version, 10)
 	lock := s.mint.lock(o.Connection.ID)
 	lock.Lock()
 	defer lock.Unlock()
-	if renew {
-		s.mint.drop(key)
-	} else if tok, ok := s.mint.get(key, s.now()); ok {
+	if tok, ok := s.mint.get(key, s.now()); ok && tok != refused {
 		return tok, nil
 	}
 	a, err := s.clientGrant(ctx, o.Meta, o.Connector.Ports(), o.Secrets.ClientSecret)
@@ -107,10 +106,4 @@ func (m *mints) put(key string, t minted) {
 		m.tokens = map[string]minted{}
 	}
 	m.tokens[key] = t
-}
-
-func (m *mints) drop(key string) {
-	m.mu.Lock()
-	delete(m.tokens, key)
-	m.mu.Unlock()
 }

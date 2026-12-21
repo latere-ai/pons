@@ -40,7 +40,10 @@ type call struct {
 	// answered.
 	wrote bool
 	// cut says the body stopped before the end the connector gave it.
-	cut     bool
+	cut bool
+	// minted is the client's token the request last carried to the
+	// connector, which is placed again only when the connector refused it.
+	minted  string
 	outcome string
 }
 

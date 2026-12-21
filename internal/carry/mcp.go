@@ -189,8 +189,8 @@ func (c *Carrier) forwardMCP(w http.ResponseWriter, r *http.Request, call *call,
 	conn := o.Connector
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	send := func(o signin.Opened, renew bool) (*http.Response, error) {
-		secrets, err := c.place(ctx, call, o, AddressMCP, renew)
+	send := func(o signin.Opened) (*http.Response, error) {
+		secrets, err := c.place(ctx, call, o, AddressMCP)
 		if err != nil {
 			return nil, err
 		}
@@ -210,17 +210,17 @@ func (c *Carrier) forwardMCP(w http.ResponseWriter, r *http.Request, call *call,
 		return resp, nil
 	}
 
-	resp, err := send(o, false)
+	resp, err := send(o)
 	if err != nil {
 		return err
 	}
 	if resp.StatusCode == http.StatusUnauthorized && o.Connection.Auth != catalog.AuthNone {
 		closeBody(resp)
-		retry, renew, _, err := c.refused(ctx, call, o, false)
+		retry, _, err := c.refused(ctx, call, o, false)
 		if err != nil {
 			return err
 		}
-		if resp, err = send(retry, renew); err != nil {
+		if resp, err = send(retry); err != nil {
 			return err
 		}
 		if resp.StatusCode == http.StatusUnauthorized {

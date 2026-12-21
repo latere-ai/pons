@@ -258,7 +258,8 @@ func TestAFailedRefreshFreesItsClaim(t *testing.T) {
 }
 
 // A client_credentials token is minted once per process until 60 seconds
-// before its expiry, again after, anew when renewed, and appears in no
+// before its expiry, again after, anew when the connector refused the one
+// kept and not when it refused one before it, and appears in no
 // table; a refused client moves the connection.
 func TestMintedTokenIsNotStored(t *testing.T) {
 	r := newRig(t)
@@ -268,11 +269,11 @@ func TestMintedTokenIsNotStored(t *testing.T) {
 		store.Meta{ClientID: "wh-client", TokenEndpoint: r.auth.TokenURL(), Scopes: []string{"read"}, Audience: "https://api.example.com"})
 	o := r.open(c)
 	ctx := context.Background()
-	first, err := r.s.Mint(ctx, o, false)
+	first, err := r.s.Mint(ctx, o, "")
 	if err != nil || !strings.HasPrefix(first, "minted-canary-") {
 		t.Fatalf("%q %v", first, err)
 	}
-	if again, err := r.s.Mint(ctx, o, false); err != nil || again != first || r.tokenRequests("client_credentials") != 1 {
+	if again, err := r.s.Mint(ctx, o, ""); err != nil || again != first || r.tokenRequests("client_credentials") != 1 {
 		t.Fatalf("a kept token: %q %v", again, err)
 	}
 	last := r.auth.Requests()[len(r.auth.Requests())-1]
@@ -280,21 +281,27 @@ func TestMintedTokenIsNotStored(t *testing.T) {
 		t.Fatalf("the mint %+v", last)
 	}
 	r.clock.add(61 * time.Second)
-	if next, err := r.s.Mint(ctx, o, false); err != nil || next == first || r.tokenRequests("client_credentials") != 2 {
+	next, err := r.s.Mint(ctx, o, "")
+	if err != nil || next == first || r.tokenRequests("client_credentials") != 2 {
 		t.Fatalf("a token within a minute of its end: %q %v", next, err)
 	}
-	if renewed, err := r.s.Mint(ctx, o, true); err != nil || r.tokenRequests("client_credentials") != 3 || renewed == "" {
-		t.Fatalf("a renewed token: %v", err)
+	renewed, err := r.s.Mint(ctx, o, next)
+	if err != nil || r.tokenRequests("client_credentials") != 3 || renewed == next {
+		t.Fatalf("a token after its refusal: %q %v", renewed, err)
+	}
+	if again, err := r.s.Mint(ctx, o, next); err != nil || again != renewed || r.tokenRequests("client_credentials") != 3 {
+		t.Fatalf("a second refusal of the token before it: %q %v", again, err)
 	}
 	if strings.Contains(string(r.st.Dump()), "minted-canary-") {
 		t.Fatal("a minted token is at rest")
 	}
 	r.auth.Set(func(sw *stubs.AuthSwitches) { sw.ExpiresIn = 0 })
-	if _, err := r.s.Mint(ctx, o, true); err != nil {
+	noLife, err := r.s.Mint(ctx, o, renewed)
+	if err != nil {
 		t.Fatal(err)
 	}
 	r.auth.Set(func(sw *stubs.AuthSwitches) { sw.RefuseClient = true })
-	if _, err := r.s.Mint(ctx, o, true); apierr.Classify(err).Reason != store.ReasonCredentialRefused {
+	if _, err := r.s.Mint(ctx, o, noLife); apierr.Classify(err).Reason != store.ReasonCredentialRefused {
 		t.Fatalf("a refused client: %v", err)
 	}
 	if got := r.state(c); got.State != store.StateNeedsReconnect {
@@ -313,7 +320,7 @@ func TestMintedTokenIsNotStored(t *testing.T) {
 		t.Fatalf("an unreachable endpoint at connect: %v", err)
 	}
 	o.Meta = gone
-	if _, err := r.s.Mint(ctx, o, true); apierr.Classify(err).Code != apierr.CodeConnectorUnavailable {
+	if _, err := r.s.Mint(ctx, o, noLife); apierr.Classify(err).Code != apierr.CodeConnectorUnavailable {
 		t.Fatalf("an unreachable endpoint at use: %v", err)
 	}
 }

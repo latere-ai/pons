@@ -42,7 +42,7 @@ func (c *Carrier) Probe(ctx context.Context, conn signin.Connector, secrets stor
 	if conn.Kind == catalog.KindMCP {
 		address = AddressMCP
 	}
-	place, err := c.place(ctx, &call{}, o, address, false)
+	place, err := c.place(ctx, &call{}, o, address)
 	if err != nil {
 		return err
 	}

@@ -57,17 +57,17 @@ func (c *Carrier) Tools(ctx context.Context, row store.Connection) ([]Tool, erro
 		return nil, err
 	}
 	l := lister{c: c, o: o}
-	raw, status, err := l.all(ctx, false)
+	raw, status, err := l.all(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if status == http.StatusUnauthorized && o.Connection.Auth != catalog.AuthNone {
-		retry, renew, _, err := c.refused(ctx, &call{}, o, false)
+		retry, _, err := c.refused(ctx, &l.call, o, false)
 		if err != nil {
 			return nil, err
 		}
 		l.o = retry
-		if raw, status, err = l.all(ctx, renew); err != nil {
+		if raw, status, err = l.all(ctx); err != nil {
 			return nil, err
 		}
 		if status == http.StatusUnauthorized {
@@ -94,13 +94,16 @@ type lister struct {
 	c     *Carrier
 	o     signin.Opened
 	place []dial.Secret
+	// call is what the credential's place keeps between two lists. It is
+	// not recorded.
+	call call
 }
 
 // all lists every page of tools, and answers the status of the first
 // answer that was not a page: a list is the server's answer only when each
 // of its requests succeeded.
-func (l *lister) all(ctx context.Context, renew bool) ([]mcp.Tool, int, error) {
-	place, err := l.c.place(ctx, &call{}, l.o, AddressMCP, renew)
+func (l *lister) all(ctx context.Context) ([]mcp.Tool, int, error) {
+	place, err := l.c.place(ctx, &l.call, l.o, AddressMCP)
 	if err != nil {
 		return nil, 0, err
 	}

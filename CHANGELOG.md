@@ -45,6 +45,9 @@ here is refused before it is pushed.
 - **A connection no longer stays pending for good after a failed cleanup.**
   When the database failed, or the server stopped, while it cleaned up a
   sign-in that ran out, a later sweep now finishes the work.
+- **Calls refused at the same moment share one new token.** For a connector
+  that takes a client, each of them asked the token endpoint for a token of
+  its own, one after the other.
 
 ## v0.8.1 - 2026-12-11
 
