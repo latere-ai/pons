@@ -180,7 +180,7 @@ func (r *rig) connection(owner, connector string, state store.State, secrets *st
 		r.t.Fatal(err)
 	}
 	if secrets != nil {
-		sealed, err := r.s.seal(c, conn, *secrets, meta)
+		sealed, err := r.s.Seal(c, conn, *secrets, meta)
 		if err != nil {
 			r.t.Fatal(err)
 		}

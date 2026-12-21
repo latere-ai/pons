@@ -126,7 +126,7 @@ func (s *Server) createConnection(w http.ResponseWriter, r *http.Request, c acce
 		if err := s.try(r.Context(), conn, *secrets, meta); err != nil {
 			return err
 		}
-		sc, err := s.seal(row, conn, *secrets, meta)
+		sc, err := s.Signin.Seal(row, conn.signin(), *secrets, meta)
 		if err != nil {
 			return err
 		}
@@ -228,26 +228,6 @@ func (s *Server) try(ctx context.Context, conn connector, secrets store.Secrets,
 		return s.Signin.FirstMint(ctx, conn.signin(), meta, secrets.ClientSecret)
 	}
 	return s.Carrier.Probe(ctx, conn.signin(), secrets, meta)
-}
-
-// seal seals a credential under the binding of its connection.
-func (s *Server) seal(c store.Connection, conn connector, secrets store.Secrets, meta store.Meta) (store.SealedCredential, error) {
-	plaintext, err := secrets.Encode()
-	if err != nil {
-		return store.SealedCredential{}, apierr.Internal(err)
-	}
-	doc, err := store.EncodeMeta(meta)
-	if err != nil {
-		return store.SealedCredential{}, apierr.Internal(err)
-	}
-	sealed, err := s.Sealer.Seal(plaintext, store.CredentialBinding(c.ID, c.Owner, c.Auth, meta, conn.addedURL()))
-	switch {
-	case errors.Is(err, store.ErrNoSealingKey):
-		return store.SealedCredential{}, apierr.Fail(apierr.CodeSealingUnavailable, "no_sealing_key")
-	case err != nil:
-		return store.SealedCredential{}, apierr.Internal(err)
-	}
-	return store.SealedCredential{Kind: c.Auth, Meta: doc, Sealed: sealed}, nil
 }
 
 // idempotent runs a create under its idempotency key. The key's row is
@@ -483,7 +463,7 @@ func (s *Server) replaceCredential(w http.ResponseWriter, r *http.Request, c acc
 	if err := s.try(r.Context(), conn, *secrets, meta); err != nil {
 		return err
 	}
-	sealed, err := s.seal(row, conn, *secrets, meta)
+	sealed, err := s.Signin.Seal(row, conn.signin(), *secrets, meta)
 	if err != nil {
 		return err
 	}

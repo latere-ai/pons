@@ -85,15 +85,6 @@ func (c connector) ref() string {
 	return c.Name
 }
 
-// addedURL is the url a credential of an added connector is bound to, and
-// empty for a catalog connector.
-func (c connector) addedURL() string {
-	if c.added != nil {
-		return c.added.URL
-	}
-	return ""
-}
-
 // hold keeps an added connector until the transaction that creates a
 // connection to it ends, so the connector is not deleted under it: 404
 // connector_not_found when it is gone already.
@@ -262,9 +253,9 @@ func (s *Server) Resolve(ctx context.Context, ref string) (signin.Connector, err
 
 // signin is the connector as the sign-in and the carrier read it.
 func (c connector) signin() signin.Connector {
-	out := signin.Connector{Connector: c.Connector, Ref: c.ref(), AddedURL: c.addedURL(), Found: c.found}
+	out := signin.Connector{Connector: c.Connector, Ref: c.ref(), Found: c.found}
 	if c.added != nil {
-		out.ClientSecret, out.Disabled = c.added.ClientSecret, c.added.Disabled
+		out.AddedURL, out.ClientSecret, out.Disabled = c.added.URL, c.added.ClientSecret, c.added.Disabled
 	}
 	return out
 }

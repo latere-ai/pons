@@ -408,7 +408,7 @@ func TestARefreshIsTheClientsOwn(t *testing.T) {
 	if _, err := r.s.clientAt(ctx, r.conns["code"], "https://auth.example.com", "reg-1", ""); apierr.Classify(err).Code != apierr.CodeSealingUnavailable {
 		t.Fatalf("a secret no key opens: %v", err)
 	}
-	if _, err := r.s.seal(store.Connection{}, Connector{}, store.Secrets{}, store.Meta{}); err != nil {
+	if _, err := r.s.Seal(store.Connection{}, Connector{}, store.Secrets{}, store.Meta{}); err != nil {
 		t.Fatalf("a seal under another key: %v", err)
 	}
 	empty, err := store.NewSealer()
@@ -416,7 +416,7 @@ func TestARefreshIsTheClientsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.s.Sealer = empty
-	if _, err := r.s.seal(store.Connection{}, Connector{}, store.Secrets{}, store.Meta{}); apierr.Classify(err).Code != apierr.CodeSealingUnavailable {
+	if _, err := r.s.Seal(store.Connection{}, Connector{}, store.Secrets{}, store.Meta{}); apierr.Classify(err).Code != apierr.CodeSealingUnavailable {
 		t.Fatalf("a seal with no key: %v", err)
 	}
 	if _, err := Open(ctx, r.st, other, store.Connection{ID: "con_none"}, Connector{}); !errors.Is(err, store.ErrNotFound) {

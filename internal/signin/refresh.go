@@ -94,7 +94,7 @@ func (s *Signin) Refresh(ctx context.Context, o Opened) (Opened, error) {
 		next.Secrets.RefreshToken = a.RefreshToken
 	}
 	next.Meta = s.metaOf(o.Meta, a)
-	sealed, err := s.seal(next.Connection, next.Connector, next.Secrets, next.Meta)
+	sealed, err := s.Seal(next.Connection, next.Connector, next.Secrets, next.Meta)
 	if err != nil {
 		return fail(err)
 	}
@@ -189,8 +189,8 @@ func (s *Signin) metaOf(old store.Meta, a answer) store.Meta {
 	return m
 }
 
-// seal seals a credential under the binding of its connection.
-func (s *Signin) seal(c store.Connection, conn Connector, secrets store.Secrets, meta store.Meta) (store.SealedCredential, error) {
+// Seal seals a credential under the binding of its connection.
+func (s *Signin) Seal(c store.Connection, conn Connector, secrets store.Secrets, meta store.Meta) (store.SealedCredential, error) {
 	plain, err := secrets.Encode()
 	if err != nil {
 		return store.SealedCredential{}, apierr.Internal(err)

@@ -262,7 +262,7 @@ func (s *Signin) exchange(ctx context.Context, row store.Connection, conn Connec
 		Resource: f.Resource, ClientID: f.ClientID, Scopes: f.Scopes,
 	}, a)
 	meta.Account = s.account(ctx, conn, a.AccessToken)
-	return s.seal(row, conn, store.Secrets{AccessToken: a.AccessToken, RefreshToken: a.RefreshToken}, meta)
+	return s.Seal(row, conn, store.Secrets{AccessToken: a.AccessToken, RefreshToken: a.RefreshToken}, meta)
 }
 
 // Confirm makes a connection usable with the finish code its sign-in's
