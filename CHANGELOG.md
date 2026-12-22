@@ -6,6 +6,8 @@ here is refused before it is pushed.
 
 ## Unreleased
 
+## v0.8.2 - 2026-12-22
+
 ### Fixed
 
 - **A caller that goes away during a token refresh no longer costs the
