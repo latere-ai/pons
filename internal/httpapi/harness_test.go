@@ -193,7 +193,7 @@ func (h *harness) during(action string, decide func(access.Caller, access.Questi
 	// The questions of fn's own requests do not run it again.
 	var ran atomic.Bool
 	h.authz.set(func(c access.Caller, q access.Question) (access.Decision, error) {
-		if string(q.Action) == action && ran.CompareAndSwap(false, true) {
+		if q.Action == action && ran.CompareAndSwap(false, true) {
 			fn()
 		}
 		return decide(c, q)

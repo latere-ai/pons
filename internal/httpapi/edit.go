@@ -78,17 +78,18 @@ func (s *Server) editConnector(w http.ResponseWriter, r *http.Request, c access.
 	if err := immutable(req, conn); err != nil {
 		return err
 	}
-	err = s.Store.Tx(r.Context(), func(tx store.Tx) error {
+	ctx := r.Context()
+	err = s.Store.Tx(ctx, func(tx store.Tx) error {
 		// The edit is applied to the connector as it is now, held until the
 		// write, so an edit made since the read above is kept.
-		row, err := tx.Connectors().Lock(r.Context(), res.ID)
+		row, err := tx.Connectors().Lock(ctx, res.ID)
 		if err != nil {
 			return err
 		}
 		if row, err = s.edit(req, row); err != nil {
 			return err
 		}
-		return tx.Connectors().Update(r.Context(), row)
+		return tx.Connectors().Update(ctx, row)
 	})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -96,7 +97,7 @@ func (s *Server) editConnector(w http.ResponseWriter, r *http.Request, c access.
 	case err != nil:
 		return apierr.Classify(err)
 	}
-	stored, err := s.Store.Connectors().Get(r.Context(), res.ID)
+	stored, err := s.Store.Connectors().Get(ctx, res.ID)
 	if err != nil {
 		return apierr.Internal(err)
 	}
